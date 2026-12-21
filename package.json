@@ -1,0 +1,25 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Order food from any AI assistant, over MCP. Twiggy Commerce API, MCP server and the Genie web agent.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down",
+    "db:generate": "npm run db:generate -w @twiggy/server",
+    "db:migrate": "npm run db:migrate -w @twiggy/server",
+    "seed": "npm run seed -w @twiggy/server",
+    "setup": "npm run db:up && npm run db:migrate && npm run seed",
+    "dev": "npm run dev -w @twiggy/server",
+    "test": "npm test -w @twiggy/server",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
