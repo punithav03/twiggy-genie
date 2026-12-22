@@ -86,6 +86,14 @@ export function minutesRemaining(order: Order, now: Date): number {
   }
 }
 
+/** How far the current stage has run, 0..1 (1 when final). */
+export function stageProgress(order: Order, now: Date): number {
+  const total = stageDurationMs(order.status, order);
+  if (!total || !order.nextTransitionAt) return 1;
+  const left = Math.max(0, order.nextTransitionAt.getTime() - now.getTime());
+  return Math.max(0, Math.min(1, 1 - left / total));
+}
+
 /** Moves every order whose next step is due. Returns how many steps were taken. */
 export async function advanceDueOrders(): Promise<number> {
   let steps = 0;

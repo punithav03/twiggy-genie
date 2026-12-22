@@ -29,7 +29,8 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Order status simulator | ✅ |
 | MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
-| Genie web app and agent | ⏳ |
+| Genie web app (sign in, chat UI, live cart, preview, animated order tracking, orders, profile, Connect AI) | ✅ |
+| Genie agent (Gemini, same MCP tools) | ⏳ |
 | Evals | ⏳ |
 
 ## Test logins
@@ -54,6 +55,13 @@ cp .env.example .env        # then set POSTGRES_PASSWORD and use it in both data
 npm run setup               # starts Postgres in Docker, applies migrations, loads the dataset
 npm run seed:demo           # optional: demo accounts (set DEMO_PASSWORD in .env first)
 npm run dev                 # http://localhost:3000
+```
+
+The web app (Vite dev server with hot reload, proxies the API):
+
+```bash
+npm run dev -w @twiggy/web      # http://localhost:5173
+npm run build -w @twiggy/web    # production build, served by the API server at /
 ```
 
 Run the tests (they use a separate `twiggy_test` database):
@@ -142,3 +150,10 @@ evals            Eval runner and results
 data             Supplied dataset (ids unchanged)
 docs             Requirements and diagrams
 ```
+
+## Credits
+
+Order-tracking animations are free [LottieFiles](https://lottiefiles.com) animations under the [Lottie Simple License](https://lottiefiles.com/page/license), played with [lottie-web](https://github.com/airbnb/lottie-web) (MIT, light build: script expressions are never evaluated and were stripped from the files):
+"Approved animation" by Artspire_Jay · "Cafe" by Panda · "Chef reacting" by Conor · "Wok Pan_food fry on fire" by Abdul Latif ·
+"Delivery Guy Waiting" and "Delivery guy order pickup" by Rishabh Goel · "Order Delivery" by Pixels Bread.
+Kitchen backdrop, city, steam and confetti are original artwork. Fonts: Nunito and Nunito Sans (SIL Open Font License).

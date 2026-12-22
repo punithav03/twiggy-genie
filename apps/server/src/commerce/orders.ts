@@ -11,7 +11,7 @@ import { buildCartView, type CartView } from './cart';
 import { getCatalog } from './catalog';
 import { travelMinutes } from './eta';
 import { safetyProfile, type SessionLimits, type Shopper } from './shopper';
-import { advanceDueOrders, firstTransitionAt, minutesRemaining, STATUS_LABELS } from './simulator';
+import { advanceDueOrders, firstTransitionAt, minutesRemaining, stageProgress, STATUS_LABELS } from './simulator';
 
 /** How long a preview stays valid. */
 export const CONFIRMATION_TTL_MS = 5 * 60 * 1000;
@@ -61,6 +61,8 @@ export interface OrderView {
   placed_at: string;
   eta_minutes: number;
   minutes_remaining: number;
+  /** 0..1 through the current status (lets clients animate sub-steps such as "food is ready"). */
+  stage_progress: number;
   can_cancel: boolean;
   timeline: Array<{ status: OrderStatus; at: string }>;
 }
@@ -125,7 +127,7 @@ export async function previewOrder(shopper: Shopper, limits: SessionLimits = {})
     const warnings: string[] = [];
     const requiresSecond = cart.total > HIGH_VALUE_THRESHOLD;
     if (requiresSecond) warnings.push(`The total ₹${cart.total} is above ₹${HIGH_VALUE_THRESHOLD}.`);
-    if (cart.total > shopper.budget) warnings.push(`The total ₹${cart.total} is above the user's usual ₹${shopper.budget} budget.`);
+    if (cart.total > shopper.budget) warnings.push(`The total ₹${cart.total} is above the usual ₹${shopper.budget} budget.`);
 
     const now = clock.now();
     const expiresAt = new Date(now.getTime() + CONFIRMATION_TTL_MS);
@@ -280,6 +282,7 @@ async function toOrderView(order: Order): Promise<OrderView> {
     placed_at: order.placedAt.toISOString(),
     eta_minutes: order.etaMinutes,
     minutes_remaining: minutesRemaining(order, clock.now()),
+    stage_progress: Math.round(stageProgress(order, clock.now()) * 100) / 100,
     can_cancel: order.status === 'PLACED' || order.status === 'ACCEPTED',
     timeline: events.map((e) => ({ status: e.status, at: e.at.toISOString() })),
   };

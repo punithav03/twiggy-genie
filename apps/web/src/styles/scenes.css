@@ -1,0 +1,104 @@
+/* Twiggy order-journey scene animations (original artwork in scenes.js). */
+.sc { width: 100%; height: auto; display: block; overflow: hidden; border-radius: 22px; }
+.sc .ol { stroke: var(--sc-outline, none); stroke-width: var(--sc-outline-w, 0); stroke-linejoin: round; }
+.sc * { transform-box: fill-box; transform-origin: center; }
+
+/* shared */
+@keyframes sc-pop { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes sc-draw { to { stroke-dashoffset: 0; } }
+@keyframes sc-steam { 0% { transform: translateY(10px); opacity: 0; } 30% { opacity: .8; } 100% { transform: translateY(-28px); opacity: 0; } }
+@keyframes sc-bob { 50% { transform: translateY(-2px); } }
+.sc .tick { stroke-dasharray: 46; stroke-dashoffset: 46; }
+.sc .steam path { opacity: 0; animation: sc-steam 2.4s ease-in-out infinite; }
+.sc .steam .s2 { animation-delay: .8s; } .sc .steam .s3 { animation-delay: 1.6s; }
+
+/* restaurant: ticket prints; badge pops when accepted */
+.sc-store .ticket { animation: sc-print 1.1s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes sc-print { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sc-store .badge { transform-box: view-box; transform-origin: 346px 50px; transform: scale(0); opacity: 0; }
+.is-accepted .sc-store .badge { animation: sc-pop .6s cubic-bezier(.3, 1.4, .4, 1) forwards; }
+.is-accepted .sc-store .tick { animation: sc-draw .45s .3s ease forwards; }
+.sc-store .spark { opacity: 0; }
+.is-accepted .sc-store .spark { animation: sc-spark .7s .35s ease-out forwards; }
+@keyframes sc-spark { 0% { opacity: 1; transform: translateY(6px) scaleY(.4); } 100% { opacity: 0; transform: translateY(-10px) scaleY(1); } }
+
+/* cooking: flames flicker, kadai tosses, food jumps */
+.sc-cooking .flame { transform-origin: 50% 100%; animation: sc-flick .45s ease-in-out infinite alternate; }
+.sc-cooking .f2 { animation-delay: -.2s; } .sc-cooking .f3 { animation-delay: -.33s; } .sc-cooking .f4 { animation-duration: .3s; }
+@keyframes sc-flick { from { transform: scaleY(.8) scaleX(1.06); } to { transform: scaleY(1.14) scaleX(.93); } }
+.sc-cooking .chef { transform-box: view-box; animation: sc-bob 1.3s ease-in-out infinite; }
+.sc-cooking .toss { transform-box: view-box; transform-origin: 154px 148px; animation: sc-toss 1.3s cubic-bezier(.45, 0, .3, 1) infinite; }
+@keyframes sc-toss { 0%, 100% { transform: rotate(0); } 28% { transform: rotate(-9deg); } 52% { transform: rotate(4deg); } }
+.sc-cooking .pc { animation: sc-hop 1.3s cubic-bezier(.3, 0, .35, 1) infinite; }
+.sc-cooking .p1 { --hx: -10px; --hy: -52px; --hr: 220deg; }
+.sc-cooking .p2 { --hx: 4px; --hy: -66px; --hr: -200deg; animation-delay: .03s; }
+.sc-cooking .p3 { --hx: 10px; --hy: -46px; --hr: 160deg; animation-delay: .06s; }
+.sc-cooking .p4 { --hx: -4px; --hy: -60px; --hr: -260deg; animation-delay: .02s; }
+.sc-cooking .p5 { --hx: 14px; --hy: -58px; --hr: 300deg; animation-delay: .05s; }
+@keyframes sc-hop { 0%, 22%, 100% { transform: translate(0, 0) rotate(0); } 48% { transform: translate(var(--hx), var(--hy)) rotate(var(--hr)); } 74% { transform: translate(0, 0) rotate(360deg); } }
+
+/* packing: box drops in, seal stamps */
+.sc-packing .drop { transform-box: view-box; animation: sc-drop 2.6s cubic-bezier(.5, 0, .6, 1) infinite; }
+@keyframes sc-drop { 0% { transform: translateY(-60px); opacity: 0; } 12% { opacity: 1; } 40% { transform: translateY(58px); opacity: 1; } 46%, 100% { transform: translateY(64px); opacity: 0; } }
+.sc-packing .seal { transform-box: view-box; transform-origin: 200px 162px; animation: sc-stamp 2.6s cubic-bezier(.3, 1.5, .4, 1) infinite; }
+@keyframes sc-stamp { 0%, 46% { transform: scale(0) rotate(-30deg); opacity: 0; } 60% { transform: scale(1.15) rotate(6deg); opacity: 1; } 70%, 100% { transform: scale(1) rotate(0); opacity: 1; } }
+
+/* ride: parallax city, road, spinning wheels, bobbing rider */
+.sc-ride .par-far { transform-box: view-box; animation: sc-pan 18s linear infinite; }
+.sc-ride .par-near { transform-box: view-box; animation: sc-pan 8s linear infinite; }
+@keyframes sc-pan { to { transform: translateX(-560px); } }
+.sc-ride .dashes { transform-box: view-box; animation: sc-dash .42s linear infinite; }
+@keyframes sc-dash { to { transform: translateX(-56px); } }
+.sc-ride .spin { animation: sc-spin .32s linear infinite; }
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+.sc-ride .rider { transform-box: view-box; animation: sc-ride-bob .3s ease-in-out infinite alternate; }
+@keyframes sc-ride-bob { to { transform: translateY(-2.5px); } }
+.sc-ride .speed line { animation: sc-whoosh .7s linear infinite; }
+.sc-ride .speed .l2 { animation-delay: .23s; } .sc-ride .speed .l3 { animation-delay: .46s; }
+@keyframes sc-whoosh { 0% { transform: translateX(24px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateX(-34px); opacity: 0; } }
+.sc-ride .puff circle { animation: sc-puff .8s ease-out infinite; }
+.sc-ride .puff .pf2 { animation-delay: .4s; }
+@keyframes sc-puff { 0% { transform: translate(0, 0) scale(.6); opacity: .8; } 100% { transform: translate(-30px, -6px) scale(1.7); opacity: 0; } }
+.sc-ride .cloud { transform-box: view-box; animation: sc-cloud 14s ease-in-out infinite alternate; }
+@keyframes sc-cloud { to { transform: translateX(-30px); } }
+
+/* delivered: parcel lands, badge pops, confetti bursts */
+.sc-delivered .parcel { transform-box: view-box; animation: sc-land .6s .1s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes sc-land { from { transform: translateY(-34px); opacity: 0; } }
+.sc-delivered .badge { transform-box: view-box; transform-origin: 300px 96px; animation: sc-pop .7s .25s cubic-bezier(.3, 1.4, .4, 1) both; }
+.sc-delivered .tick { animation: sc-draw .5s .6s ease forwards; }
+.sc-delivered .cf { opacity: 0; animation: sc-conf 1.7s .3s cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes sc-conf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 55% { transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * .6)); opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 130px)) rotate(var(--r)); opacity: 0; } }
+
+/* Lottie scenes sit in the same frame */
+.lottie-scene { width: 100%; aspect-ratio: 400 / 260; border-radius: 22px; background: var(--sc-bg); overflow: hidden; display: grid; place-items: center; }
+.lottie-scene > svg { width: auto !important; height: 104% !important; }
+.j-layer .l-road { position: absolute; left: 0; right: 0; bottom: 0; height: 15%; background: var(--sc-road); overflow: hidden; z-index: 0; }
+.j-layer.has-road .lottie-scene > svg { position: relative; z-index: 1; }
+.j-layer .l-road::after { content: ""; position: absolute; left: 0; top: 46%; height: 5px; width: 200%; background: repeating-linear-gradient(90deg, var(--sc-dash) 0 28px, transparent 28px 56px); animation: sc-dash .42s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sc *, .sc { animation: none !important; }
+  .sc .tick { stroke-dashoffset: 0; }
+  .sc-delivered .badge, .sc-packing .seal, .is-accepted .sc-store .badge { transform: none; opacity: 1; }
+  .sc-packing .drop, .sc-delivered .cf, .sc .steam path, .sc-ride .puff, .sc-ride .speed { opacity: 0; }
+}
+
+/* ---------- option 4: full Lottie journey ---------- */
+.lt { position: absolute; inset: 0; background: var(--sc-bg); overflow: hidden; border-radius: inherit; }
+.lt .lt-main { position: absolute; inset: 4% 6%; }
+.lt .lt-rider { inset: 2% 6% 6% 4%; z-index: 2; }
+.lt-accepted { background: #fff; }
+.lt-accepted .lt-main { inset: 0; }
+.lt svg { stroke: none; }
+.lt .sc { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.lt .ck-chef { position: absolute; left: 2%; bottom: 12%; width: 40%; height: 86%; z-index: 1; }
+.lt .ck-front { z-index: 2; }
+.lt .ck-wok { position: absolute; left: 44%; bottom: 7%; width: 62%; height: 74%; z-index: 3; }
+.lt .ck-steam { z-index: 4; }
+.lt .lamp-sway { transform-box: view-box; transform-origin: 200px 0; animation: sc-sway 3.2s ease-in-out infinite alternate; }
+@keyframes sc-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.lt .sc-overlay { z-index: 5; pointer-events: none; }
+.sc-overlay .badge { transform-box: view-box; transform-origin: 352px 50px; animation: sc-pop .7s .25s cubic-bezier(.3, 1.4, .4, 1) both; }
+.hero-scene .lt { position: relative; aspect-ratio: 400 / 260; }
+.fly-chip { position: fixed; z-index: 60; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 800 13px var(--body); box-shadow: 0 12px 26px rgba(0, 0, 0, .22); pointer-events: none; white-space: nowrap; }

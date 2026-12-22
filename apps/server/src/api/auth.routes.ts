@@ -75,6 +75,22 @@ authRouter.post('/auth/login', loginLimiter, async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+/** One-click sign-in for the three public demo accounts (README "Test logins"). Nothing else. */
+const DEMO_EMAILS: Record<string, string> = {
+  veg: 'veg.demo@twiggy.app',
+  jain: 'jain.demo@twiggy.app',
+  nonveg: 'nonveg.demo@twiggy.app',
+};
+authRouter.post('/auth/demo', signupLimiter, async (req, res) => {
+  const email = DEMO_EMAILS[String(req.body?.account ?? '')];
+  if (!email) throw new AppError('VALIDATION_ERROR', 'account must be one of: veg, jain, nonveg.');
+  const user = await findUserByEmail(email);
+  if (!user) throw new AppError('NOT_FOUND', 'Demo accounts are not set up on this server (DEMO_PASSWORD not configured).');
+  const session = await createSession(user.id);
+  setSessionCookie(res, session.cookieValue, session.expiresAt);
+  res.json({ user: publicUser(user) });
+});
+
 authRouter.post('/auth/logout', async (req, res) => {
   const cookie: unknown = req.cookies?.[SESSION_COOKIE];
   if (typeof cookie === 'string') await deleteSession(cookie);

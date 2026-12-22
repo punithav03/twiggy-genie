@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { HIGH_VALUE_THRESHOLD } from '@twiggy/shared';
+import { api, ApiError, errorMessage } from '../lib/api';
+import type { Order, Preview } from '../lib/types';
+
+/** The order preview. Placing needs the confirmation id; above ₹2,000 it asks twice (PRD 6.6, 6.7). */
+export function PreviewCard({ preview, onPlaced, onRefresh }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void }) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(preview.expires_at) - Date.now()) / 1000)));
+  const [armed, setArmed] = useState(false);
+  const [state, setState] = useState<'idle' | 'placing' | 'placed'>('idle');
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
+
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, Math.round((Date.parse(preview.expires_at) - Date.now()) / 1000))), 1000);
+    return () => clearInterval(t);
+  }, [preview.expires_at]);
+
+  const expired = left <= 0 && state !== 'placed';
+  const place = async () => {
+    if (preview.requires_second_confirmation && !armed) { setArmed(true); return; }
+    setState('placing');
+    setError(null);
+    try {
+      const order = await api<Order>('/orders', {
+        body: { confirmation_id: preview.confirmation_id, ...(preview.requires_second_confirmation ? { acknowledged_total: preview.total } : {}) },
+      });
+      setState('placed');
+      onPlaced(order);
+    } catch (e) {
+      setState('idle');
+      setError({ code: e instanceof ApiError ? e.code : 'ERROR', message: errorMessage(e) });
+    }
+  };
+
+  return (
+    <div className={`preview enter${state === 'placed' ? ' placed' : ''}`}>
+      <div className="pv-head"><span>Order preview · {preview.restaurant.name}</span><span className="pv-timer">{state === 'placed' ? 'placed' : expired ? 'expired' : <>valid <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b></>}</span></div>
+      {preview.items.map((i) => (
+        <div className="pv-row" key={i.dish_id}><span><span className={`vdot ${i.veg_type}`} aria-hidden="true" />{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></div>
+      ))}
+      <div className="pv-meta">About {preview.eta_minutes} min · {preview.delivery_address}</div>
+      {preview.warnings.map((w) => <p key={w} className="pv-warn">{w}</p>)}
+      <div className="pv-total"><span>Total</span><b>₹{preview.total}</b></div>
+      {armed && state === 'idle' && <p className="pv-warn" role="alert">This order is ₹{preview.total}{preview.total > HIGH_VALUE_THRESHOLD ? `, above ₹${HIGH_VALUE_THRESHOLD}` : ''}. Tap “Yes, place it” to confirm again.</p>}
+      {error && <p className="form-error" role="alert">{error.message}</p>}
+      <div className="pv-actions">
+        {expired || error?.code === 'CART_CHANGED' || error?.code === 'CONFIRMATION_EXPIRED' ? (
+          <button className="btn primary" type="button" onClick={onRefresh}>Refresh preview</button>
+        ) : (
+          <button className="btn primary" type="button" disabled={state !== 'idle'} onClick={place}>
+            {state === 'placing' ? <><span className="spinner light" aria-hidden="true" />Placing</> : state === 'placed' ? 'Placed' : armed ? 'Yes, place it' : 'Place order'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

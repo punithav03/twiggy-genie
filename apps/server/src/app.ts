@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
@@ -5,6 +8,7 @@ import { ZodError } from 'zod';
 import { authRouter } from './api/auth.routes';
 import { commerceRouter } from './api/commerce.routes';
 import { publicRouter } from './api/public.routes';
+import { tokensRouter } from './api/tokens.routes';
 import { authenticate } from './auth/middleware';
 import { isProduction } from './config/env';
 import { AppError } from './lib/errors';
@@ -44,10 +48,18 @@ export function createApp() {
   api.use(authenticate);
   api.use(publicRouter);
   api.use(authRouter);
+  api.use(tokensRouter);
   api.use(commerceRouter);
   app.use('/api', api);
 
   app.use('/api', (_req, _res, next) => next(new AppError('NOT_FOUND', 'No such endpoint.')));
+
+  // Genie web app (built by apps/web). Same origin as the API and MCP server.
+  const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
+  if (fs.existsSync(path.join(webDist, 'index.html'))) {
+    app.use(express.static(webDist, { index: false, maxAge: '1h' }));
+    app.get(/^\/(?!api|mcp|health).*/, (_req, res) => res.sendFile(path.join(webDist, 'index.html')));
+  }
   app.use(errorHandler);
   return app;
 }

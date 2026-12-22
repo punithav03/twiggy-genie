@@ -214,6 +214,7 @@ export const orderOutput = {
   placed_at: z.string(),
   eta_minutes: z.number(),
   minutes_remaining: z.number(),
+  stage_progress: z.number(),
   can_cancel: z.boolean(),
   timeline: z.array(z.object({ status: z.enum(ORDER_STATUSES), at: z.string() })),
 };
