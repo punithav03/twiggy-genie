@@ -27,3 +27,5 @@ services:
         sync: false
       - key: DEMO_PASSWORD
         sync: false
+      - key: GEMINI_API_KEY   # one key, or several comma-separated
+        sync: false

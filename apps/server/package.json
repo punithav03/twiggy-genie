@@ -16,6 +16,7 @@
     "start:prod": "tsx src/db/migrate.ts && tsx src/db/seed.ts && tsx src/db/seed-demo.ts && tsx src/index.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@node-rs/argon2": "^2.2.2",
     "@twiggy/shared": "0.1.0",

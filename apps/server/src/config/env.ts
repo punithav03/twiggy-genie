@@ -7,6 +7,10 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   /** Order simulator speed: 10 means prep and travel run 10x faster than real time. */
   SIMULATOR_SPEED: z.coerce.number().positive().max(600).default(10),
+  /** Google AI Studio key(s) for the Genie agent, comma-separated. Optional: without it /api/chat answers 503. */
+  GEMINI_API_KEY: z.string().min(10).optional(),
+  /** Tried in order; on a rate limit the next one takes over (free-tier quotas are per model). */
+  GEMINI_MODELS: z.string().default('gemini-3.5-flash,gemini-3.1-flash-lite,gemini-2.5-flash,gemini-2.5-flash-lite'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

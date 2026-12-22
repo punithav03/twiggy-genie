@@ -6,6 +6,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
 import { authRouter } from './api/auth.routes';
+import { chatRouter } from './api/chat.routes';
 import { commerceRouter } from './api/commerce.routes';
 import { publicRouter } from './api/public.routes';
 import { tokensRouter } from './api/tokens.routes';
@@ -49,6 +50,7 @@ export function createApp() {
   api.use(publicRouter);
   api.use(authRouter);
   api.use(tokensRouter);
+  api.use(chatRouter);
   api.use(commerceRouter);
   app.use('/api', api);
 

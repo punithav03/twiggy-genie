@@ -9,7 +9,7 @@ export type ChatEvent =
   | { type: 'meta'; conversation_id: string }
   | { type: 'text'; delta: string }
   | { type: 'tool_start'; id: string; name: string; summary: string }
-  | { type: 'tool_end'; id: string; ok: boolean; summary: string; ms: number }
+  | { type: 'tool_end'; id: string; ok: boolean; summary: string; ms: number; code?: string }
   | { type: 'preview'; preview: Preview }
   | { type: 'order'; order: Order }
   | { type: 'cart' }

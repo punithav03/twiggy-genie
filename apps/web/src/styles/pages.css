@@ -25,6 +25,11 @@ body { background: var(--page); }
 .notice { align-self: flex-start; max-width: 76%; padding: 12px 16px; border-radius: var(--r-lg); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .tool.failed .ms::before { content: "✕ "; color: var(--warn); }
 .tool.failed .ms { color: var(--warn); }
+.tool.held { border-style: solid; border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.tool.held .ms::before { content: "⏸ "; color: var(--accent-ink); font-weight: 700; }
+.tool.held .ms { color: var(--accent-ink); }
+.tool-res .ms { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.tool-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-warn { margin: 0; padding: 8px 12px; border-radius: var(--r); background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; }
 .vdot.egg { border-color: #C58A00; background: radial-gradient(circle, #C58A00 0 3px, transparent 3.5px); }
 .vdot.nonveg { border-color: var(--nv); background: radial-gradient(circle, var(--nv) 0 3px, transparent 3.5px); }

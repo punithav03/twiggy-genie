@@ -13,7 +13,7 @@ import type { Order, Preview } from '../lib/types';
 type Item =
   | { id: string; kind: 'user'; text: string }
   | { id: string; kind: 'bot'; text: string; streaming: boolean }
-  | { id: string; kind: 'tool'; name: string; summary: string; result?: string; ms?: number; ok?: boolean }
+  | { id: string; kind: 'tool'; name: string; summary: string; result?: string; ms?: number; ok?: boolean; held?: boolean }
   | { id: string; kind: 'preview'; preview: Preview }
   | { id: string; kind: 'order'; order: Order }
   | { id: string; kind: 'notice'; text: string };
@@ -39,6 +39,9 @@ function Rich({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return <>{parts.map((p, i) => (p.startsWith('**') && p.endsWith('**') ? <b key={i}>{p.slice(2, -2)}</b> : <span key={i}>{p}</span>))}</>;
 }
+
+/** Safety holds by the server (not failures): Genie waits for the user's yes. */
+const HELD = new Set(['USER_CONFIRMATION_REQUIRED', 'SECOND_CONFIRMATION_REQUIRED', 'PREVIEW_REQUIRED']);
 
 export function Genie() {
   const { user } = useAuth();
@@ -71,7 +74,7 @@ export function Genie() {
             else patch(botId, (it) => (it.kind === 'bot' ? { ...it, text: it.text + e.delta } : it));
             break;
           case 'tool_start': botId = null; push({ id: e.id, kind: 'tool', name: e.name, summary: e.summary }); break;
-          case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok } : it)); break;
+          case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok, held: HELD.has(e.code ?? '') } : it)); break;
           case 'preview': push({ id: nextId(), kind: 'preview', preview: e.preview }); break;
           case 'order': push({ id: nextId(), kind: 'order', order: e.order }); break;
           case 'cart': void refresh(); break;
@@ -113,10 +116,10 @@ export function Genie() {
                 case 'user': return <div key={it.id} className="msg user enter"><p>{it.text}</p></div>;
                 case 'bot': return <div key={it.id} className="msg bot enter"><p><Rich text={it.text} />{it.streaming && <span className="caret" />}</p></div>;
                 case 'tool': return (
-                  <div key={it.id} className={`tool enter ${it.result === undefined ? 'running' : 'done'}${it.ok === false ? ' failed' : ''}`}>
+                  <div key={it.id} className={`tool enter ${it.result === undefined ? 'running' : 'done'}${it.held ? ' held' : it.ok === false ? ' failed' : ''}`}>
                     <span className="ic"><Icon name={TOOL_ICON[it.name] ?? 'spark'} /></span>
                     <span className="tool-txt"><b>{it.name}</b> · {it.summary}</span>
-                    <span className="tool-res">{it.result === undefined ? <span className="spinner" aria-hidden="true" /> : <span className="ms">{it.result} · {it.ms} ms</span>}</span>
+                    <span className="tool-res">{it.result === undefined ? <span className="spinner" aria-hidden="true" /> : <span className="ms" title={it.result}>{it.result}{it.held ? '' : ` · ${it.ms} ms`}</span>}</span>
                   </div>
                 );
                 case 'preview': return <PreviewCard key={it.id} preview={it.preview} onPlaced={placed} onRefresh={() => void review().catch((e) => push({ id: nextId(), kind: 'notice', text: errorMessage(e) }))} />;

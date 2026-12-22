@@ -30,7 +30,7 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
 | Genie web app (sign in, chat UI, live cart, preview, animated order tracking, orders, profile, Connect AI) | ✅ |
-| Genie agent (Gemini, same MCP tools) | ⏳ |
+| Genie agent: Gemini over the same MCP tools, streaming tool trace, multi-turn edits, one clarifying question, preview + "yes" gate in code, stated limits enforced in code, model/key failover | ✅ |
 | Evals | ⏳ |
 
 ## Test logins
@@ -150,6 +150,15 @@ evals            Eval runner and results
 data             Supplied dataset (ids unchanged)
 docs             Requirements and diagrams
 ```
+
+### How Genie stays safe
+
+Genie (`apps/server/src/agent`) talks to the **same MCP server** that Claude or ChatGPT use, through an in-process MCP client, so the web app gets no special powers. The rules that matter are code, not prompt:
+
+- **Order gate:** `place_order` from chat runs only if the user's latest message is a clear, unconditional yes ("yes", "haan", "go ahead", not "yes but…") to the latest preview in this conversation. The server, not the model, supplies the confirmation id. Above ₹2,000 it needs a second yes.
+- **Stated limits:** "under ₹300", "no peanuts", "300 ke andar" are parsed from the user's own words and forced into every search, cart and preview call; the stricter value always wins.
+- **Profile rules** (diet, allergies, closed restaurants, prompt-injection cleaning) are enforced again inside the tools themselves.
+- **Free-tier resilience:** `GEMINI_API_KEY` may hold several comma-separated keys, and `GEMINI_MODELS` lists fallback models. A rate-limited or stalled (key, model) route is benched and the next one takes over.
 
 ## Credits
 
