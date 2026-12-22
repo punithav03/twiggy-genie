@@ -10,7 +10,8 @@ import { Icon } from './Icon';
  * added (desktop) or from the cart button; closes with ×, Esc, or a tap outside on phones.
  */
 export function CartPanel() {
-  const { cart, setQuantity, clear, panelOpen, setPanelOpen } = useCart();
+  const { cart, setQuantity, clear, panelOpen, setPanelOpen, pulse } = useCart();
+  const [toast, setToast] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
@@ -18,6 +19,18 @@ export function CartPanel() {
   const panel = useRef<HTMLElement>(null);
   const filled = Boolean(cart && cart.items.length > 0);
   const pct = cart ? Math.min(100, Math.round((cart.total / Math.max(1, cart.budget)) * 100)) : 0;
+
+  // Phones: the sheet stays closed on Add (it would cover the chat); a short note confirms instead.
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!pulse || window.matchMedia('(min-width: 761px)').matches) return;
+    setToast(true);
+  }, [pulse]);
+  useEffect(() => {
+    if (!toast || held) return; // stays while a finger or pointer is on it
+    const t = setTimeout(() => setToast(false), 4000);
+    return () => clearTimeout(t);
+  }, [toast, held, pulse]);
 
   useEffect(() => {
     if (!panelOpen) return;
@@ -38,8 +51,16 @@ export function CartPanel() {
     navigate('/?review=1', { replace: pathname === '/' });
   };
 
+  const last = cart?.items[cart.items.length - 1];
   return (
     <>
+      {toast && !panelOpen && cart && cart.item_count > 0 && (
+        <div className="cart-toast" role="status" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+          <Icon name="check" />
+          <span><b>Added to cart</b>{cart.item_count} item{cart.item_count > 1 ? 's' : ''} · ₹{cart.total}{last ? ` · ${cart.restaurant?.name}` : ''}</span>
+          <button type="button" onClick={() => { setToast(false); setPanelOpen(true); }}>View</button>
+        </div>
+      )}
       <button className={`cd-scrim${panelOpen ? ' on' : ''}`} type="button" aria-hidden={!panelOpen} tabIndex={-1} onClick={() => setPanelOpen(false)} />
       <aside ref={panel} className={`cdrawer${panelOpen ? ' open' : ''}${filled ? ' filled' : ''}`} aria-label="Cart" aria-hidden={!panelOpen} inert={!panelOpen}>
         <div className="cd-head">

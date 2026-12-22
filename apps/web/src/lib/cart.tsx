@@ -44,7 +44,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [apply],
   );
   const add = useCallback(
-    async (dishId: string, replace = false) => apply(await api<Cart>('/cart/items', { method: 'POST', body: { dish_id: dishId, quantity: 1, ...(replace ? { replace_cart: true } : {}) } })),
+    async (dishId: string, replace = false) => {
+      apply(await api<Cart>('/cart/items', { method: 'POST', body: { dish_id: dishId, quantity: 1, ...(replace ? { replace_cart: true } : {}) } }));
+      // Every Add the user taps shows the cart, even when the count stays the same (a new cart).
+      setPulse((p) => p + 1);
+      if (autoOpens()) setPanelOpen(true);
+    },
     [apply],
   );
   const clear = useCallback(async () => apply(await api<Cart>('/cart', { method: 'DELETE' })), [apply]);

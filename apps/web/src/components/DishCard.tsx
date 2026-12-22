@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ALLERGEN_LABELS, dishImagePath, type Allergen } from '@twiggy/shared';
 import { ApiError, errorMessage } from '../lib/api';
 import { useCart } from '../lib/cart';
@@ -59,14 +60,41 @@ export function AddControl({ dish, compact = false }: { dish: Pick<Dish, 'id' | 
           {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="plus" />}Add
         </button>
       )}
-      {replace && (
-        <div className="replace" role="alert">
-          <p>{replace}</p>
-          <div><button className="btn primary sm" type="button" onClick={() => run(() => add(dish.id, true))}>Start a new cart</button><button className="btn ghost sm" type="button" onClick={() => setReplace(null)}>Keep current</button></div>
-        </div>
-      )}
+      {replace && <ReplaceDialog dishName={dish.name} from={cart?.restaurant?.name} busy={busy} onReplace={() => run(() => add(dish.id, true))} onKeep={() => setReplace(null)} />}
       {error && <p className="form-error small" role="alert">{error}</p>}
     </div>
+  );
+}
+
+/** A cart holds one restaurant: asks before replacing it. Rendered over the page, never clipped by a card. */
+function ReplaceDialog({ dishName, from, busy, onReplace, onKeep }: { dishName: string; from?: string; busy: boolean; onReplace: () => void; onKeep: () => void }) {
+  const keep = useRef(onKeep);
+  keep.current = onKeep;
+  useEffect(() => {
+    // Esc closes this dialog only, not the cart panel behind it: listen first (capture) and stop there.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      keep.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  return createPortal(
+    <div className="rd-wrap">
+      <button className="rd-scrim" type="button" aria-label="Keep current cart" tabIndex={-1} onClick={onKeep} />
+      <div className="rd" role="alertdialog" aria-modal="true" aria-labelledby="rd-title" aria-describedby="rd-text">
+        <span className="rd-ic"><Icon name="cart" /></span>
+        <h3 id="rd-title">Start a new cart?</h3>
+        <p id="rd-text">Your cart has dishes from <b>{from ?? 'another restaurant'}</b>. A cart holds one restaurant, so adding <b>{dishName}</b> will replace them.</p>
+        <div className="rd-actions">
+          <button className="btn ghost" type="button" onClick={onKeep} autoFocus>Keep current cart</button>
+          <button className="btn primary" type="button" disabled={busy} onClick={onReplace}>Start new cart</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
