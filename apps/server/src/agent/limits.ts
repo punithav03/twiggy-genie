@@ -62,3 +62,18 @@ export function isAffirmative(message: string): boolean {
   if (!t || t.length > 80) return false;
   return YES.test(t) && !NEGATION.test(t);
 }
+
+const CART_VERBS = /\b(?:add|order|buy|book|get (?:me|us)|bring|place|put|send (?:me|us)|deliver|give me|i'?ll (?:take|have|go with|get)|i'?d like (?:the|a|an|to order)|i (?:want|need) (?:the|that|this|it|one|two|three|\d)|let'?s (?:get|go with|order)|make it|change|swap|replace|remove|instead|one more|another|increase|reduce|double|cart|checkout|my usual|the usual|same again|repeat)\b/;
+const PICKS = /\b(?:(?:first|second|third|last|1st|2nd|3rd) one|that one|this one|both of them|both)\b/;
+const HINDI = /\b(?:mangwa\w*|mangao|daal do|dal do|add kar\w*|order kar\w*|le lo|de do|bhej do)\b/;
+const QUANTITY_FIRST = /^(?:\d{1,2}|one|two|three|four|five|ek|do|teen|char)\s+[a-z]/;
+
+/**
+ * True when the user's own words ask to put something in (or change) the cart:
+ * "add a masala dosa", "order butter chicken", "the first one", "2 vada pav", "dal do".
+ * "I need spicy food" or "show me options" is not: then Genie suggests and the user taps Add.
+ */
+export function wantsCartChange(message: string): boolean {
+  const t = message.trim().toLowerCase();
+  return CART_VERBS.test(t) || PICKS.test(t) || HINDI.test(t) || QUANTITY_FIRST.test(t);
+}

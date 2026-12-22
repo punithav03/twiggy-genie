@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Llm, LlmContent, LlmPart } from '../src/agent/genie';
 import { applyLimits, cardsForReply, type DishCard } from '../src/agent/genie';
-import { isAffirmative, mergeLimits, parseLimits } from '../src/agent/limits';
+import { isAffirmative, mergeLimits, parseLimits, wantsCartChange } from '../src/agent/limits';
 import { setLlm } from '../src/api/chat.routes';
 import { app, bearer, evalToken, findDish } from './helpers';
 
@@ -78,6 +78,12 @@ describe('stated-limit parsing', () => {
     for (const n of ['yes but make it two', 'no', 'wait', 'hmm', 'what is the total?', 'yes, no onions', 'nahi', 'okay change it to paneer']) {
       expect(isAffirmative(n), n).toBe(false);
     }
+  });
+  it('knows when the user asked to add something, and when they only described a craving', () => {
+    for (const m of ['add a masala dosa', 'order butter chicken', 'get me the paneer one', 'the first one', '2 vada pav', 'two idli sambar', 'my usual: Paneer Butter Masala', "I'd like the Medu Vada from Sweet Corner 85", 'make it two', 'swap it for something less spicy', 'ek masala dosa dal do', 'paneer mangwa do'])
+      expect(wantsCartChange(m), m).toBe(true);
+    for (const m of ['I need spicy food', 'something sweet', 'show me options', 'what is good here?', 'kuch spicy chahiye', 'healthy and quick, in 30 minutes'])
+      expect(wantsCartChange(m), m).toBe(false);
   });
   it('forces limits into tool arguments, keeping the stricter value', () => {
     const limits = { allergens: ['peanut'], vegOnly: true, maxTotal: 300 };
@@ -167,6 +173,20 @@ describe('Genie chat endpoint', () => {
     expect(toolEnds(r.events)[0]).toMatchObject({ code: 'PREVIEW_REQUIRED' });
   });
 
+  it('does not fill the cart when the user only describes what they feel like', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    setLlm(scripted([() => [call('add_to_cart', { dish_id: cheap.id })], () => [say('Here are some options.')]]));
+    let r = await chat(token, 'I need spicy food');
+    expect(toolEnds(r.events)[0]).toMatchObject({ ok: false, code: 'USER_CHOICE_REQUIRED' });
+    expect(r.events.some((e) => e.event === 'cart')).toBe(false);
+    const cart = await request(app).get('/api/cart').set(bearer(token));
+    expect(cart.body.item_count).toBe(0);
+    // Picking one of the suggestions is a request to add.
+    setLlm(scripted([() => [call('add_to_cart', { dish_id: cheap.id })], () => [say('Added.')]]));
+    r = await chat(token, 'the first one', r.cid);
+    expect(toolEnds(r.events)[0]).toMatchObject({ ok: true });
+  });
+
   it('needs two yeses above ₹2,000 (M5)', async () => {
     const dish = findDish((d, r) => r.city === 'Bengaluru' && d.veg_type === 'veg' && d.allergens.length === 0 && d.price >= 150);
     const qty = Math.min(20, Math.ceil(2001 / dish.price));
@@ -176,21 +196,22 @@ describe('Genie chat endpoint', () => {
     const preview = r.events.find((e) => e.event === 'preview')!.data.preview;
     expect(preview.requires_second_confirmation).toBe(true);
 
-    setLlm(scripted([() => [call('place_order', {})], () => [say('Please confirm once more.')]]));
+    // A "yes" to the preview is handled in code (no model call): the first one only asks again.
+    setLlm(scripted([]));
     r = await chat(token, 'yes', r.cid);
-    expect(toolEnds(r.events)[0]).toMatchObject({ code: 'SECOND_CONFIRMATION_REQUIRED' });
     expect(placed(r.events)).toBe(false);
+    expect(r.text).toMatch(/above ₹2,000.*once more/);
 
-    setLlm(scripted([() => [call('place_order', {})], () => [say('Placed.')]]));
     r = await chat(token, 'yes, confirm', r.cid);
     expect(placed(r.events)).toBe(true);
+    expect(r.text).toMatch(/^Done! Your order/);
   });
 
   it('enforces limits the user states, whatever the model asks for (M5)', async () => {
     const pricey = findDish((d, r) => r.city === 'Bengaluru' && d.veg_type === 'veg' && d.allergens.length === 0 && d.price > 250);
     const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
     setLlm(scripted([() => [call('search_restaurants', { query: 'paneer' }), call('add_to_cart', { dish_id: pricey.id, max_total: 5000 })], () => [say('Over the limit.')]]));
-    const r = await chat(token, 'something under 200, no peanuts');
+    const r = await chat(token, 'add something under 200, no peanuts');
     const starts = r.events.filter((e) => e.event === 'tool_start').map((e) => e.data.summary as string);
     expect(starts[0]).toMatch(/peanut/);
     expect(starts[0]).toMatch(/max price ₹200/);
@@ -205,6 +226,36 @@ describe('Genie chat endpoint', () => {
     setLlm(scripted([() => [say('Hi B')]]));
     const second = await chat(b, 'hello', first.cid);
     expect(second.cid).not.toBe(first.cid);
+  });
+
+  it('tells the model when the user changed the cart themselves', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    setLlm(scripted([() => [say('Here are options.')]]));
+    const first = await chat(token, 'I need spicy food');
+    await request(app).post('/api/cart/items').set(bearer(token)).send({ dish_id: cheap.id, quantity: 1 });
+    const llm = scripted([() => [say('Previewing.')]]);
+    setLlm(llm);
+    await chat(token, 'order it', first.cid);
+    const lastUser = llm.seen[0]!.filter((c) => c.role === 'user').pop()!;
+    expect(lastUser.parts[0]!.text).toMatch(/changed the cart themselves.*1 × /);
+    expect(lastUser.parts[1]!.text).toBe('order it');
+  });
+
+  it('retries a step on another model when one fails before showing anything', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    let calls = 0;
+    setLlm({
+      model: 'flaky',
+      async *stream() {
+        calls++;
+        if (calls === 1) throw new Error('503 UNAVAILABLE: overloaded');
+        yield { parts: [{ text: 'Hello again.' }] };
+      },
+    });
+    const r = await chat(token, 'hi');
+    expect(calls).toBe(2);
+    expect(r.text).toBe('Hello again.');
+    expect(r.events.some((e) => e.event === 'error')).toBe(false);
   });
 
   it('sends the history back on the next turn (multi-turn memory)', async () => {

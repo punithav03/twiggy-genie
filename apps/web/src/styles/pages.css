@@ -9,8 +9,8 @@ body { background: var(--page); }
 .app.genie .cart { height: auto; position: static; overflow-y: auto; flex: 0 0 360px; }
 .topbar { position: sticky; top: 0; z-index: 10; }
 .brand-link { color: inherit; text-decoration: none; }
-.nav a { padding: 8px 12px; border-radius: 999px; }
-.nav a.active { background: var(--surface-2); color: var(--accent-ink); }
+.nav > a { padding: 8px 12px; border-radius: 999px; }
+.nav > a.active { background: var(--surface-2); color: var(--accent-ink); }
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: 52px; min-width: 240px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--card-shadow); padding: 8px; display: grid; gap: 2px; z-index: 30; animation: enter .25s var(--ease) both; }
 .menu a, .menu button { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r); color: var(--ink); text-decoration: none; font: 700 14px var(--body); background: none; border: 0; cursor: pointer; text-align: left; }
@@ -98,7 +98,7 @@ p code, summary code { padding: 2px 6px; word-break: normal; white-space: nowrap
   .topbar { flex-wrap: nowrap; gap: 8px; padding: 10px 12px; }
   .topbar .brand > span:last-child { display: none; }
   .nav { gap: 2px; margin-left: auto; }
-  .nav a { padding: 8px 9px; font-size: 13px; }
+  .nav > a { padding: 8px 9px; font-size: 13px; }
   .nav .iconbtn { width: 40px; height: 40px; }
   .app.genie .main { display: flex; }
   .app.genie .cart { flex: none; height: auto; overflow-y: auto; }

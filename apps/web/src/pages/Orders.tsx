@@ -21,10 +21,15 @@ export function Orders() {
           <li key={o.order_id}>
             <Link to={`/orders/${o.order_id}`} className="order-card">
               <span className="oc-thumbs">{o.items.slice(0, 2).map((i) => <DishImage key={i.dish_id} name={i.name} className="thumb" />)}</span>
-              <div><b>{o.restaurant.name}</b><span className="muted small">{new Date(o.placed_at).toLocaleString()} · {o.order_id}</span></div>
-              <span className="muted">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</span>
-              <span className={`status s-${o.status.toLowerCase()}`}>{o.status_label}</span>
-              <b>₹{o.total}</b>
+              <div className="oc-info">
+                <b>{o.restaurant.name}</b>
+                <span className="oc-items">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</span>
+                <span className="oc-when">{new Date(o.placed_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · {o.order_id}</span>
+              </div>
+              <div className="oc-side">
+                <b>₹{o.total}</b>
+                <span className={`status s-${o.status.toLowerCase()}`}>{o.status_label}</span>
+              </div>
             </Link>
           </li>
         ))}

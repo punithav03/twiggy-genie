@@ -7,6 +7,7 @@ import './styles/app.css';
 import './styles/pages.css';
 import './styles/media.css';
 import './styles/genie.css';
+import './styles/mobile.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

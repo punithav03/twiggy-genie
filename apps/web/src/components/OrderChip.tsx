@@ -26,7 +26,7 @@ export function OrderChip({ initial }: { initial: Order }) {
         <b>{order.restaurant.name}</b>
         <span className="muted small">Order {order.order_id} · ₹{order.total}</span>
       </div>
-      <button className="btn primary sm" type="button" onClick={() => open(order)}><Icon name="pin" />{final ? 'View' : 'Track live'}</button>
+      <button className="btn primary sm" type="button" onClick={() => open(order)}><Icon name="pin" />{final ? 'View' : <>Track<span className="oc-live-word"> live</span></>}</button>
     </div>
   );
 }

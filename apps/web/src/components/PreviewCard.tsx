@@ -5,10 +5,11 @@ import type { Order, Preview } from '../lib/types';
 import { DishImage } from './DishCard';
 
 /** The order preview. Placing needs the confirmation id; above ₹2,000 it asks twice (PRD 6.6, 6.7). */
-export function PreviewCard({ preview, onPlaced, onRefresh }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void }) {
+export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void; /** An order was placed after this preview (e.g. by saying yes in chat). */ closed?: boolean }) {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(preview.expires_at) - Date.now()) / 1000)));
   const [armed, setArmed] = useState(false);
-  const [state, setState] = useState<'idle' | 'placing' | 'placed'>('idle');
+  const [ownState, setState] = useState<'idle' | 'placing' | 'placed'>('idle');
+  const state = closed ? 'placed' : ownState;
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
   useEffect(() => {

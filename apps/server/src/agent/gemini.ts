@@ -18,6 +18,7 @@ const FIRST_CHUNK_MS = 25_000;
 const CALL_MS = 60_000;
 
 const isRateLimit = (err: unknown) => /\b429\b|RESOURCE_EXHAUSTED/i.test(String(err));
+const isGone = (err: unknown) => /\b(404|403)\b|NOT_FOUND|no longer available|PERMISSION_DENIED/i.test(String(err));
 const isRetryable = (err: unknown) => /\b(500|503|504)\b|UNAVAILABLE|overloaded|INTERNAL|DEADLINE|timed? ?out|abort/i.test(String(err));
 function retryDelayMs(err: unknown): number {
   const m = /retryDelay\\?"?:\s*\\?"?(\d+(?:\.\d+)?)s/i.exec(String(err));
@@ -58,6 +59,8 @@ export function createGemini(apiKeys: string[], models: string[]): Llm {
       let stream: AsyncGenerator<GenerateContentResponse> | undefined;
       let first: IteratorResult<GenerateContentResponse> | undefined;
       let callAbort: AbortController | undefined;
+      let lastError: unknown;
+      let usedRoute = '';
       let waited = 0;
       for (let attempt = 0; attempt < routes.length + 3 && !stream; attempt++) {
         const route = pickRoute();
@@ -79,32 +82,42 @@ export function createGemini(apiKeys: string[], models: string[]): Llm {
           const s = await ai.models.generateContentStream({
             model,
             contents: forModel(contents as TaggedContent[], model),
-            config: { ...config, abortSignal: ctl.signal, ...(model.startsWith('gemini-3') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : { thinkingConfig: { thinkingBudget: 0 } }) },
+            config: { ...config, abortSignal: ctl.signal, ...(/^gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}) },
           });
           first = await s.next(); // a stall before the first chunk is retried on another route
           stream = s;
           current = model;
+          usedRoute = route.key;
           clearTimeout(firstTimer);
           setTimeout(() => ctl.abort(new Error('model call took too long')), CALL_MS).unref?.();
         } catch (err) {
           clearTimeout(firstTimer);
           signal?.removeEventListener('abort', onOuterAbort);
           if (signal?.aborted) throw err;
+          lastError = err;
+          // Never give up on one model: bench it and try the next (retired models for a day).
           if (isRateLimit(err)) benchedUntil.set(route.key, Date.now() + retryDelayMs(err));
-          else if (isRetryable(err)) benchedUntil.set(route.key, Date.now() + 5_000);
-          else throw err;
+          else if (isGone(err)) benchedUntil.set(route.key, Date.now() + 24 * 60 * 60 * 1000);
+          else benchedUntil.set(route.key, Date.now() + (isRetryable(err) ? 5_000 : 30_000));
           console.warn(`Gemini route ${route.key} unavailable (${isRateLimit(err) ? 'rate limited' : String(err).replace(/AQ\.[\w-]+|AIza[\w-]+/g, '[key]').slice(0, 140)}); trying the next one.`);
         }
       }
-      if (!stream) throw new Error('429 RESOURCE_EXHAUSTED: no Gemini model available');
+      if (!stream) throw lastError ?? new Error('429 RESOURCE_EXHAUSTED: no Gemini model available');
 
       let usage: GenerateContentResponse['usageMetadata'];
       const handle = (chunk: GenerateContentResponse) => {
         if (chunk.usageMetadata) usage = chunk.usageMetadata;
         return { parts: (chunk.candidates?.[0]?.content?.parts ?? []) as LlmPart[] };
       };
-      if (first && !first.done) yield handle(first.value);
-      for await (const chunk of stream) yield handle(chunk);
+      try {
+        if (first && !first.done) yield handle(first.value);
+        for await (const chunk of stream) yield handle(chunk);
+      } catch (err) {
+        // Failed mid-reply: bench this route so a retry goes elsewhere.
+        benchedUntil.set(usedRoute, Date.now() + (isRateLimit(err) ? retryDelayMs(err) : 15_000));
+        console.warn(`Gemini route ${usedRoute} failed mid-reply; benched.`);
+        throw err;
+      }
       callAbort?.abort(); // stop the cap timer's target; the stream is finished
       if (usage) yield { parts: [], usage: { input: usage.promptTokenCount ?? 0, output: usage.candidatesTokenCount ?? 0, thoughts: usage.thoughtsTokenCount ?? 0 } };
     },

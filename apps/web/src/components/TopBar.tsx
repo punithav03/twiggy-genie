@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { DIET_LABELS, ALLERGEN_LABELS, type Allergen } from '@twiggy/shared';
 import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
@@ -14,6 +14,14 @@ export function TopBar() {
   const [menu, setMenu] = useState(false);
   const badge = useRef<HTMLSpanElement>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useEffect(() => { setMenu(false); }, [pathname]);
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu]);
 
   useEffect(() => {
     if (!pulse || !badge.current) return;
@@ -23,7 +31,16 @@ export function TopBar() {
   }, [pulse]);
 
   if (!user) return null;
+  const accountMenu = (
+    <div className="menu" role="menu">
+      <p className="menu-name">{user.name}<span>{user.email}</span></p>
+      <Link role="menuitem" to="/profile" onClick={() => setMenu(false)}><Icon name="user" />Profile and allergies</Link>
+      <Link role="menuitem" to="/connect" onClick={() => setMenu(false)}><Icon name="plug" />Connect AI apps</Link>
+      <button role="menuitem" type="button" onClick={() => logout().then(() => navigate('/signin'))}><Icon name="logout" />Sign out</button>
+    </div>
+  );
   return (
+    <>
     <header className="topbar">
       <Link to="/" className="brand-link" aria-label="Twiggy Genie home"><Brand /></Link>
       <div className="chips" aria-label="Your profile">
@@ -46,16 +63,19 @@ export function TopBar() {
           <span className="badge-n" ref={badge}>{cart && cart.item_count > 0 ? cart.item_count : ''}</span>
         </button>
         <div className="menu-wrap">
-          <button className="iconbtn" type="button" aria-label="Account menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Icon name="user" /></button>
-          {menu && (
-            <div className="menu" role="menu" onMouseLeave={() => setMenu(false)}>
-              <p className="menu-name">{user.name}<span>{user.email}</span></p>
-              <Link role="menuitem" to="/profile" onClick={() => setMenu(false)}>Profile and allergies</Link>
-              <button role="menuitem" type="button" onClick={() => logout().then(() => navigate('/signin'))}><Icon name="logout" />Sign out</button>
-            </div>
-          )}
+          <button className="iconbtn acct-btn" type="button" aria-label="Account menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Icon name="user" /></button>
+          {menu && accountMenu}
         </div>
       </nav>
     </header>
+    {/* Phone: app-style tabs at the bottom; the top bar keeps only the logo, live order and cart. */}
+    <nav className="tabbar" aria-label="Main">
+      <NavLink to="/" end><Icon name="spark" /><span>Genie</span></NavLink>
+      <NavLink to="/restaurants"><Icon name="store" /><span>Restaurants</span></NavLink>
+      <NavLink to="/orders"><Icon name="bag" /><span>Orders</span></NavLink>
+      <button type="button" className={menu || /^\/(profile|connect)/.test(pathname) ? 'active' : ''} aria-expanded={menu} onClick={() => setMenu((m) => !m)}><Icon name="user" /><span>Account</span></button>
+    </nav>
+    {menu && <button className="menu-scrim" type="button" aria-label="Close menu" onClick={() => setMenu(false)} />}
+    </>
   );
 }

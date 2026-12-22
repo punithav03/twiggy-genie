@@ -5,7 +5,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { dishBaseName, normalizeAllergens, type Diet } from '@twiggy/shared';
 import type { User } from '../db/schema';
 import { createTwiggyMcpServer } from '../mcp/tools';
-import { isAffirmative, mergeLimits, parseLimits, type StatedLimits } from './limits';
+import { isAffirmative, mergeLimits, parseLimits, wantsCartChange, type StatedLimits } from './limits';
 import { systemPrompt } from './prompt';
 
 /**
@@ -87,6 +87,8 @@ export interface Conversation {
   lastPreview?: { id: string; total: number; requiresSecond: boolean };
   /** Clear "yes" messages since the latest preview. */
   yesSinceLastPreview: number;
+  /** The cart as Genie last saw it, to notice changes the user made themselves. */
+  lastCart?: string;
   updatedAt: number;
 }
 
@@ -186,6 +188,8 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
   // Code-level state from the user's own words (never from tool output).
   conv.limits = mergeLimits(conv.limits, parseLimits(message));
   const yes = isAffirmative(message);
+  // Genie may fill the cart only when the user asked for that, not for "I need spicy food".
+  const cartAsked = yes || wantsCartChange(message);
   conv.yesSinceLastPreview = yes && conv.lastPreview ? conv.yesSinceLastPreview + 1 : 0;
 
   const server = createTwiggyMcpServer(user);
@@ -197,24 +201,79 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
   const historyLength = conv.contents.length;
   try {
     const { tools } = await client.listTools();
+    // The user may have changed the cart themselves (Add buttons, another AI client): tell the model.
+    const currentCartText = async () => {
+      const c = ((await client.callTool({ name: 'view_cart', arguments: {} })) as CallToolResult).structuredContent as
+        | { items?: Array<{ name: string; quantity: number }>; total?: number; restaurant?: { name: string } | null }
+        | undefined;
+      return c?.items?.length ? `${c.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')} from ${c.restaurant?.name ?? 'one restaurant'}, total ₹${c.total}` : 'empty';
+    };
+    const cartText = await currentCartText();
     const llmTools: LlmTool[] = tools.map((t) => {
       const { $schema: _ignored, ...parameters } = t.inputSchema as Record<string, unknown>;
       return { name: t.name, description: t.description ?? t.name, parameters };
     });
 
-    conv.contents.push({ role: 'user', parts: [{ text: message }] });
+    // Fast path: a clear "yes" to the preview on screen needs no model. The rules are code
+    // anyway (gatePlaceOrder), and skipping two model calls makes confirming instant.
+    if (yes && conv.lastPreview && conv.lastCart === cartText) {
+      const preview = conv.lastPreview;
+      conv.contents.push({ role: 'user', parts: [{ text: message }] });
+      let reply: string;
+      if (preview.requiresSecond && conv.yesSinceLastPreview < 2) {
+        reply = `Just to be sure: this order is ₹${preview.total}, which is above ₹2,000. Say yes once more and I'll place it.`;
+        conv.contents.push({ role: 'model', parts: [{ text: reply }], producedBy: 'genie' });
+      } else {
+        const result = await callTool('place_order', {});
+        toolCalls++;
+        const order = result as { order_id?: string; restaurant?: { name: string }; total?: number; eta_minutes?: number; error?: { message?: string } };
+        reply = order.order_id
+          ? `Done! Your order from ${order.restaurant?.name} is placed: ₹${order.total}, arriving in about ${order.eta_minutes} minutes. Tap Track live to follow it.`
+          : `I couldn't place it: ${order.error?.message ?? 'please try again.'}`;
+        conv.contents.push(
+          { role: 'model', parts: [{ functionCall: { id: 'fast', name: 'place_order', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }], producedBy: 'genie' },
+          { role: 'user', parts: [{ functionResponse: { id: 'fast', name: 'place_order', response: result } }] },
+          { role: 'model', parts: [{ text: reply }], producedBy: 'genie' },
+        );
+      }
+      emit({ type: 'text', delta: reply });
+      conv.lastCart = await currentCartText();
+      conv.updatedAt = Date.now();
+      emit({ type: 'done', usage, tool_calls: toolCalls, ms: Date.now() - started, llm_ms: [], model: 'none (confirmed in code)' });
+      return;
+    }
+
+    // If the user changed the cart themselves since Genie last saw it, say so next to their message.
+    const cartChangedByUser = conv.lastCart !== undefined && conv.lastCart !== cartText;
+    conv.contents.push({
+      role: 'user',
+      parts: cartChangedByUser
+        ? [{ text: `[Note from the app, not written by the user: the user changed the cart themselves. Cart now: ${cartText}.]` }, { text: message }]
+        : [{ text: message }],
+    });
 
     let step = 0;
     for (; step < MAX_STEPS; step++) {
-      const parts: LlmPart[] = [];
+      let parts: LlmPart[] = [];
       const callStarted = Date.now();
-      const system = systemPrompt({ name: user.name, city: user.city, address: user.address, diet: user.diet as Diet, allergens: user.allergens, budget: user.budget }, conv.limits);
-      for await (const chunk of llm.stream({ system, contents: conv.contents, tools: llmTools, signal })) {
-        for (const p of chunk.parts) {
-          parts.push(p);
-          if (p.text && !p.thought) { emit({ type: 'text', delta: p.text }); replyText += p.text; }
+      const system = systemPrompt({ name: user.name, city: user.city, address: user.address, diet: user.diet as Diet, allergens: user.allergens, budget: user.budget, cart: cartText }, conv.limits);
+      // A model can fail halfway through a reply (overloaded). If nothing reached the user yet,
+      // run the step again: the adapter has benched that model, so another one answers.
+      for (let attempt = 0; ; attempt++) {
+        parts = [];
+        let shown = false;
+        try {
+          for await (const chunk of llm.stream({ system, contents: conv.contents, tools: llmTools, signal })) {
+            for (const p of chunk.parts) {
+              parts.push(p);
+              if (p.text && !p.thought) { shown = true; emit({ type: 'text', delta: p.text }); replyText += p.text; }
+            }
+            if (chunk.usage) { usage.input += chunk.usage.input; usage.output += chunk.usage.output; usage.thoughts += chunk.usage.thoughts; }
+          }
+          break;
+        } catch (err) {
+          if (shown || attempt >= 2 || signal?.aborted) throw err;
         }
-        if (chunk.usage) { usage.input += chunk.usage.input; usage.output += chunk.usage.output; usage.thoughts += chunk.usage.thoughts; }
       }
       llmMs.push(Date.now() - callStarted);
       conv.contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }], producedBy: llm.model });
@@ -234,6 +293,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     const cards = cardsForReply(replyText, seenDishes);
     if (cards.length) emit({ type: 'dishes', dishes: cards });
     if (step === MAX_STEPS) emit({ type: 'error', message: 'That took too many steps. Could you say it a little differently?' });
+    conv.lastCart = await currentCartText();
     trimHistory(conv.contents);
     conv.updatedAt = Date.now();
     emit({ type: 'done', usage, tool_calls: toolCalls, ms: Date.now() - started, llm_ms: llmMs, model: llm.model });
@@ -248,6 +308,17 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
   async function callTool(name: string, rawArgs: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = `t${randomUUID().slice(0, 8)}`;
     let args = applyLimits(name, rawArgs, conv.limits);
+
+    if (name === 'add_to_cart' && !cartAsked) {
+      emit({ type: 'tool_start', id, name, summary: 'waiting for you to choose' });
+      emit({ type: 'tool_end', id, ok: false, summary: 'you pick; tap Add on a dish', ms: 0, code: 'USER_CHOICE_REQUIRED' });
+      return {
+        error: {
+          code: 'USER_CHOICE_REQUIRED',
+          message: 'The user has not asked to add anything. Do not add. Suggest 2-3 dishes from the tool results, each dish name in **bold** with its restaurant (the app shows them as photo cards with an Add button), and ask which they would like.',
+        },
+      };
+    }
 
     if (name === 'place_order') {
       const blocked = gatePlaceOrder();
