@@ -8,6 +8,7 @@ import { AppError } from '../lib/errors';
 import { getCatalog } from './catalog';
 import { etaMinutes } from './eta';
 import { safetyProfile, type SessionLimits, type Shopper } from './shopper';
+import { imageUrl } from './search';
 
 export const AddToCartInput = z.object({
   dish_id: z.string().trim().toUpperCase(),
@@ -31,6 +32,7 @@ export interface CartItemView {
   price: number;
   quantity: number;
   line_total: number;
+  image_url: string;
 }
 
 export interface CartView {
@@ -73,6 +75,7 @@ export async function buildCartView(shopper: Shopper, executor: Tx | typeof db =
       price: d.price,
       quantity: it.quantity,
       line_total: d.price * it.quantity,
+      image_url: imageUrl(d.name),
     });
   }
   const total = views.reduce((s, v) => s + v.line_total, 0);

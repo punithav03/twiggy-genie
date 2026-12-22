@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { normalizeAllergens, type Diet } from '@twiggy/shared';
+import { dishBaseName, normalizeAllergens, type Diet } from '@twiggy/shared';
 import type { User } from '../db/schema';
 import { createTwiggyMcpServer } from '../mcp/tools';
 import { isAffirmative, mergeLimits, parseLimits, type StatedLimits } from './limits';
@@ -44,8 +44,38 @@ export type AgentEvent =
   | { type: 'preview'; preview: Record<string, unknown> }
   | { type: 'order'; order: Record<string, unknown> }
   | { type: 'cart' }
+  | { type: 'dishes'; dishes: DishCard[] }
   | { type: 'error'; message: string }
   | { type: 'done'; usage: LlmUsage; tool_calls: number; ms: number; llm_ms: number[]; model: string };
+
+/** A dish Genie recommended, shown as a photo card the user can add with one tap. */
+export interface DishCard {
+  id: string; name: string; price: number; veg_type: string; spice_level: number; rating: number;
+  eta_minutes: number; allergens: string[]; image_url: string; restaurant_id: string; restaurant_name: string;
+}
+
+/** Finds the dishes named in **bold** in Genie's reply among the dishes the tools returned this turn. */
+export function cardsForReply(text: string, seen: Map<string, DishCard[]>, max = 4): DishCard[] {
+  const out: DishCard[] = [];
+  const lower = text.toLowerCase();
+  for (const m of text.matchAll(/\*\*([^*]{2,80})\*\*/g)) {
+    const named = m[1]!.trim().toLowerCase();
+    const options = seen.get(named) ?? seen.get(dishBaseName(named));
+    if (!options?.length) continue;
+    const pick = options.find((o) => lower.includes(o.restaurant_name.toLowerCase())) ?? options[0]!;
+    if (!out.some((o) => o.id === pick.id)) out.push(pick);
+    if (out.length === max) break;
+  }
+  if (out.length) return out;
+  // No dish named: show the best dish of each restaurant the reply mentions.
+  const byRestaurant = new Map<string, DishCard>();
+  for (const list of seen.values()) for (const c of list) {
+    const best = byRestaurant.get(c.restaurant_name);
+    if (!best || c.rating > best.rating) byRestaurant.set(c.restaurant_name, c);
+  }
+  for (const [name, c] of byRestaurant) if (lower.includes(name.toLowerCase()) && out.length < max) out.push(c);
+  return out;
+}
 
 // ------------------------------------------------------------------ conversations
 
@@ -93,7 +123,7 @@ function argSummary(args: Record<string, unknown>): string {
   const parts = Object.entries(args)
     .filter(([k, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0) && k !== 'confirmation_id')
     .map(([k, v]) => `${k.replace(/_/g, ' ')} ${Array.isArray(v) ? v.join(', ') : money.has(k) ? `₹${v}` : String(v)}`);
-  const s = parts.join(' · ') || 'no filters';
+  const s = parts.join(' · ');
   return s.length > 110 ? `${s.slice(0, 107)}…` : s;
 }
 
@@ -115,6 +145,15 @@ export function applyLimits(name: string, args: Record<string, unknown>, limits:
     if (limits.maxTotal !== undefined && (typeof out.max_price !== 'number' || out.max_price > limits.maxTotal)) out.max_price = limits.maxTotal;
   }
   return out;
+}
+
+/** Photo URLs are for the user's screen, not the model: dropping them saves tokens. */
+function withoutImages(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutImages);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'image_url' && k !== 'cover_url').map(([k, x]) => [k, withoutImages(x)]));
+  }
+  return v;
 }
 
 function trimHistory(contents: LlmContent[]) {
@@ -140,6 +179,8 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
   const usage: LlmUsage = { input: 0, output: 0, thoughts: 0 };
   let toolCalls = 0;
   const llmMs: number[] = [];
+  const seenDishes = new Map<string, DishCard[]>();
+  let replyText = '';
   emit({ type: 'meta', conversation_id: conv.id });
 
   // Code-level state from the user's own words (never from tool output).
@@ -171,7 +212,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       for await (const chunk of llm.stream({ system, contents: conv.contents, tools: llmTools, signal })) {
         for (const p of chunk.parts) {
           parts.push(p);
-          if (p.text && !p.thought) emit({ type: 'text', delta: p.text });
+          if (p.text && !p.thought) { emit({ type: 'text', delta: p.text }); replyText += p.text; }
         }
         if (chunk.usage) { usage.input += chunk.usage.input; usage.output += chunk.usage.output; usage.thoughts += chunk.usage.thoughts; }
       }
@@ -190,6 +231,8 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       }
       conv.contents.push({ role: 'user', parts: responses });
     }
+    const cards = cardsForReply(replyText, seenDishes);
+    if (cards.length) emit({ type: 'dishes', dishes: cards });
     if (step === MAX_STEPS) emit({ type: 'error', message: 'That took too many steps. Could you say it a little differently?' });
     trimHistory(conv.contents);
     conv.updatedAt = Date.now();
@@ -231,6 +274,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
 
     const data = (result.structuredContent ?? {}) as Record<string, unknown>;
     emit({ type: 'tool_end', id, ok: true, summary: textOf(result).split('\n\n')[0]!.slice(0, 140), ms });
+    rememberDishes(name, data);
     if (name === 'preview_order') {
       conv.lastPreview = { id: String(data.confirmation_id), total: Number(data.total), requiresSecond: Boolean(data.requires_second_confirmation) };
       conv.yesSinceLastPreview = 0;
@@ -242,7 +286,26 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       emit({ type: 'order', order: data });
     }
     if (CART_CHANGING.has(name)) emit({ type: 'cart' });
-    return data;
+    return withoutImages(data) as Record<string, unknown>;
+  }
+
+  function rememberDishes(tool: string, data: Record<string, unknown>) {
+    type R = { id: string; name: string };
+    type D = Omit<DishCard, 'restaurant_id' | 'restaurant_name'>;
+    const add = (r: R, dishes: D[] = []) => {
+      for (const d of dishes) {
+        const card: DishCard = { id: d.id, name: d.name, price: d.price, veg_type: d.veg_type, spice_level: d.spice_level, rating: d.rating,
+          eta_minutes: d.eta_minutes, allergens: d.allergens, image_url: d.image_url, restaurant_id: r.id, restaurant_name: r.name };
+        // Indexed by full name and by base name ("Masala Dosa (Large)" is found as "Masala Dosa").
+        for (const key of new Set([d.name.toLowerCase(), dishBaseName(d.name).toLowerCase()])) {
+          const list = seenDishes.get(key) ?? [];
+          if (!list.some((c) => c.id === card.id)) list.push(card);
+          seenDishes.set(key, list);
+        }
+      }
+    };
+    if (tool === 'search_restaurants') for (const r of (data.results as Array<R & { top_dishes: D[] }>) ?? []) add(r, r.top_dishes);
+    if (tool === 'get_menu' && data.restaurant) add(data.restaurant as R, data.dishes as D[]);
   }
 
   function gatePlaceOrder(): { code: string; message: string; summary: string } | null {

@@ -1,76 +1,81 @@
 import { useEffect, useRef, useState } from 'react';
-import { scenes } from '../scenes/scenes';
+import { dishImagePath } from '@twiggy/shared';
 import { api, errorMessage } from '../lib/api';
 import type { Order } from '../lib/types';
-import { Icon } from './Icon';
-import { Lottie } from './Lottie';
+import { Icon, type IconName } from './Icon';
 
-export type Scene = 'placed' | 'accepted' | 'cooking' | 'ready' | 'ride' | 'delivered' | 'cancelled';
+export type Scene = 'placed' | 'cooking' | 'ready' | 'ride' | 'delivered' | 'cancelled';
 
 const STEPS = ['Placed', 'Accepted', 'Preparing', 'On the way', 'Delivered'] as const;
 const STEP_OF: Record<Order['status'], number> = { PLACED: 0, ACCEPTED: 1, PREPARING: 2, OUT_FOR_DELIVERY: 3, DELIVERED: 4, CANCELLED: -1 };
 
-function sceneFor(o: Order): Scene {
+const STAGE: Record<Scene, { icon: IconName; caption: string }> = {
+  placed: { icon: 'receipt', caption: 'Order received' },
+  cooking: { icon: 'chef', caption: 'Cooking now' },
+  ready: { icon: 'bag', caption: 'Packing your food' },
+  ride: { icon: 'scooter', caption: 'On the road' },
+  delivered: { icon: 'check', caption: 'Delivered' },
+  cancelled: { icon: 'close', caption: 'Cancelled' },
+};
+
+export function sceneFor(o: Pick<Order, 'status' | 'stage_progress'>): Scene {
   switch (o.status) {
-    case 'PLACED': return 'placed';
-    case 'ACCEPTED': return 'accepted';
-    case 'PREPARING': return o.stage_progress >= 0.72 ? 'ready' : 'cooking';
+    case 'PLACED':
+    case 'ACCEPTED': return 'placed';
+    case 'PREPARING': return o.stage_progress >= 0.7 ? 'ready' : 'cooking';
     case 'OUT_FOR_DELIVERY': return 'ride';
     case 'DELIVERED': return 'delivered';
     default: return 'cancelled';
   }
 }
 
-function copyFor(scene: Scene, o: Order): [string, string] {
+function copyFor(o: Order): [string, string] {
   const r = o.restaurant.name;
-  switch (scene) {
-    case 'placed': return ['Order placed', `Confirmed and sent to ${r}`];
-    case 'accepted': return ['Restaurant accepted', `${r} has your order`];
-    case 'cooking': return ['Chef is cooking', `${o.items.map((i) => i.name).join(', ')}, made fresh`];
-    case 'ready': return ['Food is ready', 'Your rider is picking it up'];
-    case 'ride': return ['Your rider is on the way', `Heading to ${o.delivery_address}`];
-    case 'delivered': return ['Delivered. Enjoy!', 'How was your meal?'];
+  switch (o.status) {
+    case 'PLACED': return ['Order placed', `Sent to ${r}. Waiting for them to accept.`];
+    case 'ACCEPTED': return ['Restaurant accepted', `${r} has your order and is starting on it.`];
+    case 'PREPARING': return o.stage_progress >= 0.7 ? ['Almost ready', 'Packing your food for the rider.'] : ['Being prepared', `${o.items.map((i) => i.name).join(', ')}, made fresh.`];
+    case 'OUT_FOR_DELIVERY': return ['On the way', `Your rider is heading to ${o.delivery_address}.`];
+    case 'DELIVERED': return ['Delivered. Enjoy!', 'Hope you love it.'];
     default: return ['Order cancelled', 'Cancelled before cooking started. Nothing charged.'];
   }
 }
 
-export function SceneView({ scene }: { scene: Scene }) {
-  const html = (h: string) => <div className="lt-html" dangerouslySetInnerHTML={{ __html: h }} />;
-  switch (scene) {
-    case 'placed': return <div className="lt lt-placed"><Lottie name="approved" className="lt-main" /></div>;
-    case 'accepted': return <div className="lt lt-accepted"><Lottie name="cafe" className="lt-main" /></div>;
-    case 'cooking':
-      return (
-        <div className="lt lt-cooking">
-          {html(scenes.kitchenBack())}
-          <Lottie name="chef" className="ck-chef" />
-          {html(scenes.kitchenFront())}
-          <Lottie name="wok" className="ck-wok" />
-          {html(scenes.steam())}
+/** The stage picture: the user's own dish photo, gently moving, with a stage badge on top. */
+export function PhotoStage({ scene, dish, progress = 0 }: { scene: Scene; dish: string; progress?: number }) {
+  const st = STAGE[scene];
+  return (
+    <div className={`photo-stage ps-${scene}`}>
+      <img className="ps-img" src={dishImagePath(dish)} alt="" />
+      <div className="ps-badge" aria-hidden="true"><span className="ps-ring" /><Icon name={st.icon} /></div>
+      {scene === 'cooking' && <div className="ps-steam" aria-hidden="true"><i /><i /><i /></div>}
+      {scene === 'ride' && (
+        <div className="ps-route" aria-hidden="true">
+          <span className="pr-end"><Icon name="store" /></span>
+          <span className="pr-track"><span className="pr-fill" style={{ width: `${Math.max(6, progress * 100)}%` }} /><span className="pr-bike" style={{ left: `${Math.max(6, progress * 100)}%` }}><Icon name="scooter" /></span></span>
+          <span className="pr-end"><Icon name="home" /></span>
         </div>
-      );
-    case 'ready': return <div className="lt lt-ready"><Lottie name="waiting" className="lt-main" /></div>;
-    case 'ride': return <div className="lt lt-ride">{html(scenes.rideBack())}<Lottie name="pickup" className="lt-main lt-rider" /></div>;
-    case 'delivered': return <div className="lt lt-delivered"><Lottie name="door" className="lt-main" />{html(scenes.celebrate())}</div>;
-    default: return <div className="lt lt-placed" />;
-  }
+      )}
+    </div>
+  );
 }
 
-/** Live order tracking: polls the order and animates each stage (PRD 6.11, G3). */
-export function Journey({ initial, onDone }: { initial: Order; onDone?: () => void }) {
+/** Live order tracking: polls the order and shows real footage for each stage (G3). */
+export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: Order) => void }) {
   const [order, setOrder] = useState(initial);
   const [error, setError] = useState('');
   const [layers, setLayers] = useState<Array<{ key: number; scene: Scene; out: boolean }>>([{ key: 0, scene: sceneFor(initial), out: false }]);
   const keyRef = useRef(1);
   const final = order.status === 'DELIVERED' || order.status === 'CANCELLED';
 
+  useEffect(() => { setOrder(initial); }, [initial.order_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onChange?.(order); }, [order, onChange]);
+
   useEffect(() => {
-    if (final) { onDone?.(); return; }
-    const t = setInterval(() => {
-      api<Order>(`/orders/${order.order_id}`).then(setOrder).catch(() => undefined);
-    }, 2000);
+    if (final) return;
+    const t = setInterval(() => { api<Order>(`/orders/${order.order_id}`).then(setOrder).catch(() => undefined); }, 2000);
     return () => clearInterval(t);
-  }, [order.order_id, final, onDone]);
+  }, [order.order_id, final]);
 
   const scene = sceneFor(order);
   useEffect(() => {
@@ -79,7 +84,7 @@ export function Journey({ initial, onDone }: { initial: Order; onDone?: () => vo
       const key = keyRef.current++;
       return [...ls.map((l) => ({ ...l, out: true })), { key, scene, out: false }];
     });
-    const t = setTimeout(() => setLayers((ls) => ls.filter((l) => !l.out)), 600);
+    const t = setTimeout(() => setLayers((ls) => ls.filter((l) => !l.out)), 700);
     return () => clearTimeout(t);
   }, [scene]);
 
@@ -88,35 +93,44 @@ export function Journey({ initial, onDone }: { initial: Order; onDone?: () => vo
     try { setOrder(await api<Order>(`/orders/${order.order_id}/cancel`, { method: 'POST' })); } catch (e) { setError(errorMessage(e)); }
   };
 
-  const [title, sub] = copyFor(scene, order);
+  const [title, sub] = copyFor(order);
   const current = STEP_OF[order.status];
+  const caption = scene === 'cancelled' ? '' : STAGE[scene].caption;
   return (
-    <section className={`journey enter${order.status === 'DELIVERED' ? ' is-done' : ''}`} aria-label={`Order ${order.order_id}`}>
-      <div className="j-top">
-        <div>
-          <p className="j-kicker">Order {order.order_id} · {order.restaurant.name}</p>
-          <p className="j-title" aria-live="polite">{title}</p>
-          <p className="j-sub">{sub}</p>
-        </div>
-        <div className="j-eta" aria-label={final ? title : `${order.minutes_remaining} minutes left`}>
-          {order.status === 'DELIVERED' ? <><Icon name="check" /><span>Done</span></> : order.status === 'CANCELLED' ? <span>Cancelled</span> : <><b className="j-min">{order.minutes_remaining}</b><span>min</span></>}
-        </div>
-      </div>
+    <section className={`journey${order.status === 'DELIVERED' ? ' is-done' : ''}${order.status === 'CANCELLED' ? ' is-cancelled' : ''}`} aria-label={`Order ${order.order_id}`}>
       <div className="j-stage">
-        {layers.map((l) => (
-          <div key={l.key} className={`j-layer in${l.out ? ' out' : ''}`}><SceneView scene={l.scene} /></div>
-        ))}
+        {layers.map((l) => <div key={l.key} className={`j-layer${l.out ? ' out' : ''}`}><PhotoStage scene={l.scene} dish={order.items[0]?.name ?? ''} progress={order.stage_progress} /></div>)}
+        <div className="j-shade" />
+        {!final && <span className="j-live"><i />Live</span>}
+        {caption && <span className="j-caption">{caption}</span>}
+        <div className="j-eta" aria-label={final ? title : `${order.minutes_remaining} minutes left`}>
+          {order.status === 'DELIVERED' ? <><Icon name="check" /><span>Done</span></> : order.status === 'CANCELLED' ? <span>Cancelled</span> : <><b>{order.minutes_remaining}</b><span>min</span></>}
+        </div>
+        {order.status === 'DELIVERED' && <div className="confetti" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</div>}
       </div>
-      <ol className="j-steps">
-        {STEPS.map((s, i) => (
-          <li key={s} className={i < current || (current === 4 && i === 4) ? 'done' : i === current ? 'now' : ''}>
-            <span className="j-dot" style={i === current && current < 4 ? ({ '--p': Math.max(0.12, order.stage_progress) } as React.CSSProperties) : undefined} />
-            <span className="j-lbl">{s}</span>
-          </li>
-        ))}
-      </ol>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {order.can_cancel && <div className="j-actions"><button className="btn ghost sm" type="button" onClick={cancel}>Cancel order</button></div>}
+      <div className="j-body">
+        <p className="j-kicker">Order {order.order_id} · {order.restaurant.name}</p>
+        <p className="j-title" aria-live="polite">{title}</p>
+        <p className="j-sub">{sub}</p>
+        {order.status !== 'CANCELLED' && (
+          <ol className="j-steps">
+            {STEPS.map((s, i) => (
+              <li key={s} className={i < current || (current === 4 && i === 4) ? 'done' : i === current ? 'now' : ''}>
+                <span className="j-bar"><span style={i === current && current < 4 ? { width: `${Math.max(10, order.stage_progress * 100)}%` } : undefined} /></span>
+                <span className="j-lbl">{s}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <ul className="j-items">
+          {order.items.map((i) => (
+            <li key={i.dish_id}><img src={dishImagePath(i.name)} alt="" loading="lazy" /><span>{i.quantity} × {i.name}</span><b>₹{i.line_total}</b></li>
+          ))}
+          <li className="j-total"><span>Total</span><b>₹{order.total}</b></li>
+        </ul>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {order.can_cancel && <div className="j-actions"><button className="btn ghost sm" type="button" onClick={cancel}>Cancel order</button></div>}
+      </div>
     </section>
   );
 }

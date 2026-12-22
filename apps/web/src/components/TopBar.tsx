@@ -3,12 +3,14 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { DIET_LABELS, ALLERGEN_LABELS, type Allergen } from '@twiggy/shared';
 import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
+import { STATUS_SHORT, useTracker } from '../lib/tracker';
 import { Brand } from './Brand';
 import { Icon } from './Icon';
 
-export function TopBar({ onCart }: { onCart?: () => void }) {
+export function TopBar() {
   const { user, logout } = useAuth();
-  const { cart, pulse } = useCart();
+  const { cart, pulse, panelOpen, togglePanel } = useCart();
+  const { live, open } = useTracker();
   const [menu, setMenu] = useState(false);
   const badge = useRef<HTMLSpanElement>(null);
   const navigate = useNavigate();
@@ -30,10 +32,16 @@ export function TopBar({ onCart }: { onCart?: () => void }) {
         {user.allergens.map((a) => <span key={a} className="chip warn">No {ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a}</span>)}
       </div>
       <nav className="nav" aria-label="Main">
-        <NavLink to="/" end>Genie</NavLink>
-        <NavLink to="/orders">Orders</NavLink>
-        <NavLink to="/connect">Connect AI</NavLink>
-        <button className="iconbtn" type="button" aria-label={`Cart, ${cart?.item_count ?? 0} items`} onClick={onCart ?? (() => navigate('/'))}>
+        {live && (
+          <button className="live-pill" type="button" onClick={() => open(live)} aria-label={`Track order: ${STATUS_SHORT[live.status]}, about ${live.minutes_remaining} minutes`}>
+            <i /><span className="lp-status">{STATUS_SHORT[live.status]}</span><span className="lp-min">{live.minutes_remaining} min</span>
+          </button>
+        )}
+        <NavLink to="/" end aria-label="Genie"><Icon name="spark" /><span className="nav-lbl">Genie</span></NavLink>
+        <NavLink to="/restaurants" aria-label="Restaurants"><Icon name="store" /><span className="nav-lbl">Restaurants</span></NavLink>
+        <NavLink to="/orders" aria-label="Orders"><Icon name="bag" /><span className="nav-lbl">Orders</span></NavLink>
+        <NavLink to="/connect" aria-label="Connect AI"><Icon name="plug" /><span className="nav-lbl">Connect AI</span></NavLink>
+        <button className={`iconbtn cart-btn${panelOpen ? ' on' : ''}`} type="button" aria-label={`Cart, ${cart?.item_count ?? 0} items`} aria-expanded={panelOpen} onClick={togglePanel}>
           <Icon name="cart" />
           <span className="badge-n" ref={badge}>{cart && cart.item_count > 0 ? cart.item_count : ''}</span>
         </button>

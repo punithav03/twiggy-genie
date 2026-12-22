@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { HIGH_VALUE_THRESHOLD } from '@twiggy/shared';
 import { api, ApiError, errorMessage } from '../lib/api';
 import type { Order, Preview } from '../lib/types';
+import { DishImage } from './DishCard';
 
 /** The order preview. Placing needs the confirmation id; above ₹2,000 it asks twice (PRD 6.6, 6.7). */
 export function PreviewCard({ preview, onPlaced, onRefresh }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void }) {
@@ -36,7 +37,7 @@ export function PreviewCard({ preview, onPlaced, onRefresh }: { preview: Preview
     <div className={`preview enter${state === 'placed' ? ' placed' : ''}`}>
       <div className="pv-head"><span>Order preview · {preview.restaurant.name}</span><span className="pv-timer">{state === 'placed' ? 'placed' : expired ? 'expired' : <>valid <b>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b></>}</span></div>
       {preview.items.map((i) => (
-        <div className="pv-row" key={i.dish_id}><span><span className={`vdot ${i.veg_type}`} aria-hidden="true" />{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></div>
+        <div className="pv-row" key={i.dish_id}><span><DishImage name={i.name} src={i.image_url} className="thumb sm" /><span className={`vdot ${i.veg_type}`} aria-hidden="true" />{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></div>
       ))}
       <div className="pv-meta">About {preview.eta_minutes} min · {preview.delivery_address}</div>
       {preview.warnings.map((w) => <p key={w} className="pv-warn">{w}</p>)}

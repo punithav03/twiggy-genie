@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Llm, LlmContent, LlmPart } from '../src/agent/genie';
-import { applyLimits } from '../src/agent/genie';
+import { applyLimits, cardsForReply, type DishCard } from '../src/agent/genie';
 import { isAffirmative, mergeLimits, parseLimits } from '../src/agent/limits';
 import { setLlm } from '../src/api/chat.routes';
 import { app, bearer, evalToken, findDish } from './helpers';
@@ -84,6 +84,28 @@ describe('stated-limit parsing', () => {
     expect(applyLimits('add_to_cart', { dish_id: 'D1', max_total: 900 }, limits)).toMatchObject({ max_total: 300, avoid_allergens: ['peanut'] });
     expect(applyLimits('add_to_cart', { dish_id: 'D1', max_total: 200 }, limits)).toMatchObject({ max_total: 200 });
     expect(applyLimits('search_restaurants', {}, limits)).toMatchObject({ exclude_allergens: ['peanut'], veg_only: true, max_price: 300 });
+  });
+});
+
+describe('dish cards for a reply', () => {
+  const card = (id: string, name: string, restaurant_name: string): DishCard => ({ id, name, restaurant_name, restaurant_id: 'R1', price: 100, veg_type: 'veg', spice_level: 1, rating: 4.5, eta_minutes: 30, allergens: [], image_url: '/x.webp' });
+  const seen = new Map<string, DishCard[]>([
+    ['masala dosa (large)', [card('D1', 'Masala Dosa (Large)', 'Sweet Corner 85')]],
+    ['masala dosa', [card('D2', 'Masala Dosa', 'Chaat Hub 1'), card('D1', 'Masala Dosa (Large)', 'Sweet Corner 85')]],
+    ['medu vada', [card('D3', 'Medu Vada', 'Sweet Corner 85')]],
+  ]);
+  it('shows cards only for dishes named in bold that the tools returned', () => {
+    expect(cardsForReply('Try **Medu Vada** or **Pizza**.', seen).map((c) => c.id)).toEqual(['D3']);
+  });
+  it('matches a base name and prefers the restaurant mentioned in the reply', () => {
+    expect(cardsForReply('**Masala Dosa** at Sweet Corner 85', seen).map((c) => c.id)).toEqual(['D1']);
+    expect(cardsForReply('**Masala Dosa** at Chaat Hub 1', seen).map((c) => c.id)).toEqual(['D2']);
+  });
+  it('falls back to the best dish of each restaurant the reply names', () => {
+    expect(cardsForReply('Sweet Corner 85 is close by.', seen).map((c) => c.id)).toEqual(['D1']);
+  });
+  it('never repeats a dish', () => {
+    expect(cardsForReply('**Medu Vada**, and again **Medu Vada**', seen)).toHaveLength(1);
   });
 });
 

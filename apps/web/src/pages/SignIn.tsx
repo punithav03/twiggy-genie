@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
-import { SceneView } from '../components/Journey';
 import { errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -34,7 +33,13 @@ export function SignIn() {
           <span className="rise"><Brand /></span>
           <h1 className="rise" style={{ '--d': '.08s' } as React.CSSProperties}>Your favourite restaurant, <em>just by asking.</em></h1>
           <p className="lead rise" style={{ '--d': '.16s' } as React.CSSProperties}>Type or speak. Genie finds it, checks your diet and allergies, and orders only when you say yes.</p>
-          <div className="hero-scene rise" style={{ '--d': '.24s' } as React.CSSProperties}><div className="hero-stage"><SceneView scene="cooking" /></div></div>
+          <div className="hero-media rise" style={{ '--d': '.24s' } as React.CSSProperties}>
+            <div className="hero-photo"><img src="/dishes/veg-thali.webp" alt="A colourful Indian thali" /></div>
+            <div className="hero-tile t1"><img src="/dishes/paneer-butter-masala.webp" alt="" /></div>
+            <div className="hero-tile t2"><img src="/dishes/pani-puri.webp" alt="" /></div>
+            <div className="hero-float f1"><img src="/dishes/masala-dosa.webp" alt="" /><span><b>Masala Dosa</b>₹180 · 25 min</span></div>
+            <div className="hero-float f2"><span className="hf-ic">✓</span><span><b>Peanut-free</b>checked for you</span></div>
+          </div>
           <ul className="points rise" style={{ '--d': '.32s' } as React.CSSProperties}>
             <li><Icon name="shield" />Allergy-safe, always</li><li><Icon name="check" />Preview before every order</li><li><Icon name="spark" />Works in Claude and ChatGPT</li>
           </ul>

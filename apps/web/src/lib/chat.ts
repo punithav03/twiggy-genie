@@ -1,4 +1,4 @@
-import type { Order, Preview } from './types';
+import type { Dish, Order, Preview } from './types';
 
 /**
  * Genie chat stream (server-sent events over POST /api/chat).
@@ -13,6 +13,7 @@ export type ChatEvent =
   | { type: 'preview'; preview: Preview }
   | { type: 'order'; order: Order }
   | { type: 'cart' }
+  | { type: 'dishes'; dishes: Dish[] }
   | { type: 'error'; message: string }
   | { type: 'done' };
 

@@ -21,6 +21,7 @@ export interface CartItem {
   price: number;
   quantity: number;
   line_total: number;
+  image_url: string;
 }
 
 export interface Cart {
@@ -61,6 +62,52 @@ export interface Order {
   stage_progress: number;
   can_cancel: boolean;
   timeline: Array<{ status: OrderStatus; at: string }>;
+}
+
+/** A dish as search and menus return it. */
+export interface Dish {
+  id: string;
+  name: string;
+  veg_type: VegType;
+  jain_friendly?: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes?: number;
+  rating: number;
+  eta_minutes: number;
+  image_url: string;
+  restaurant_id?: string;
+  restaurant_name?: string;
+}
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  rating: number;
+  is_open: boolean;
+  open_hours: string;
+  price_band: number;
+  distance_km: number;
+  eta_minutes: number;
+  description_untrusted: string;
+  description_flagged: boolean;
+  cover_url: string;
+}
+
+export interface SearchResult {
+  city: string;
+  total_matches: number;
+  results: Array<Restaurant & { matching_dish_count: number; top_dishes: Dish[] }>;
+  note: string;
+}
+
+export interface MenuResult {
+  restaurant: Restaurant;
+  dishes: Dish[];
+  hidden: { count: number; diet: number; allergen: Record<string, number>; filter: number };
 }
 
 export interface Meta {

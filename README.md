@@ -29,7 +29,10 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Order status simulator | ✅ |
 | MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
-| Genie web app (sign in, chat UI, live cart, preview, animated order tracking, orders, profile, Connect AI) | ✅ |
+| Genie web app: chat-first home (greeting, large message box, suggestions from your diet, time of day and past orders, popular dishes), chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
+| Cart side panel on every page: closed at first, pops open when something is added, toggle and close (×, Esc, tap outside on phone) | ✅ |
+| Restaurants and menus with dish photos, one-tap Add, sorting and filters | ✅ |
+| Live tracking in its own panel (your dish photo per stage, route progress), live status pill, "where is my order?" in chat | ✅ |
 | Genie agent: Gemini over the same MCP tools, streaming tool trace, multi-turn edits, one clarifying question, preview + "yes" gate in code, stated limits enforced in code, model/key failover | ✅ |
 | Evals | ⏳ |
 
@@ -162,7 +165,5 @@ Genie (`apps/server/src/agent`) talks to the **same MCP server** that Claude or 
 
 ## Credits
 
-Order-tracking animations are free [LottieFiles](https://lottiefiles.com) animations under the [Lottie Simple License](https://lottiefiles.com/page/license), played with [lottie-web](https://github.com/airbnb/lottie-web) (MIT, light build: script expressions are never evaluated and were stripped from the files):
-"Approved animation" by Artspire_Jay · "Cafe" by Panda · "Chef reacting" by Conor · "Wok Pan_food fry on fire" by Abdul Latif ·
-"Delivery Guy Waiting" and "Delivery guy order pickup" by Rishabh Goel · "Order Delivery" by Pixels Bread.
-Kitchen backdrop, city, steam and confetti are original artwork. Fonts: Nunito and Nunito Sans (SIL Open Font License).
+- **Dish photos:** 46 photos from [Wikimedia Commons](https://commons.wikimedia.org), each under CC0, public domain, CC BY or CC BY-SA. Author and license per photo: [`apps/web/public/dishes/CREDITS.md`](apps/web/public/dishes/CREDITS.md). Photos show the dish type, not a specific restaurant's plate.
+- **Fonts:** Nunito and Nunito Sans (SIL Open Font License).

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { DishImage } from '../components/DishCard';
 import { Icon } from '../components/Icon';
 import { api, errorMessage } from '../lib/api';
 import type { Order } from '../lib/types';
@@ -19,6 +20,7 @@ export function Orders() {
         {orders?.map((o) => (
           <li key={o.order_id}>
             <Link to={`/orders/${o.order_id}`} className="order-card">
+              <span className="oc-thumbs">{o.items.slice(0, 2).map((i) => <DishImage key={i.dish_id} name={i.name} className="thumb" />)}</span>
               <div><b>{o.restaurant.name}</b><span className="muted small">{new Date(o.placed_at).toLocaleString()} · {o.order_id}</span></div>
               <span className="muted">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}</span>
               <span className={`status s-${o.status.toLowerCase()}`}>{o.status_label}</span>

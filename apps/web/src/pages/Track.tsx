@@ -18,7 +18,6 @@ export function Track() {
       {order && (
         <>
           <Journey initial={order} />
-          <div className="row-card"><span className="avatar" aria-hidden="true"><Icon name="store" /></span><div className="grow"><b>{order.restaurant.name}</b><span className="muted small">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')} · ₹{order.total}</span></div></div>
         </>
       )}
     </main>
