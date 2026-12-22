@@ -4,6 +4,8 @@
 
 Order food from any AI assistant, over MCP.
 
+**Live:** https://twiggy-genie-stg8.onrender.com · MCP endpoint: `https://twiggy-genie-stg8.onrender.com/mcp`
+
 Twiggy Genie is three parts running as one service:
 
 | Part | Path | What it does |
@@ -65,7 +67,7 @@ npm test
 `POST /api/eval/token` creates a fresh test user with the given profile and returns a bearer token for the API and the MCP server. Tokens expire after 24 hours.
 
 ```bash
-curl -s -X POST http://localhost:3000/api/eval/token \
+curl -s -X POST https://twiggy-genie-stg8.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"tgy_..."}
@@ -79,7 +81,7 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 Use it as `Authorization: Bearer <token>`:
 
 ```bash
-curl -s "http://localhost:3000/api/restaurants?query=paneer&max_price=300" -H "Authorization: Bearer tgy_..."
+curl -s "https://twiggy-genie-stg8.onrender.com/api/restaurants?query=paneer&max_price=300" -H "Authorization: Bearer tgy_..."
 ```
 
 ## Connect an MCP client
@@ -92,7 +94,7 @@ The MCP server is at `/mcp` (Streamable HTTP). Every request needs `Authorizatio
 npx @modelcontextprotocol/inspector
 ```
 
-Add a server: type **Streamable HTTP**, URL `http://localhost:3000/mcp`. In the server's **Settings → Custom Headers**, add `Authorization` = `Bearer tgy_...`, then connect.
+Add a server: type **Streamable HTTP**, URL `https://twiggy-genie-stg8.onrender.com/mcp` (or `http://localhost:3000/mcp` when running locally). In the server's **Settings → Custom Headers**, add `Authorization` = `Bearer tgy_...`, then connect.
 
 **Claude Desktop / Cursor / claude.ai**: add a remote MCP server with the same URL and the `Authorization` header.
 
