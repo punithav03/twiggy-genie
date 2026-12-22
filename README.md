@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![CI](https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant, over MCP.
 
 Twiggy Genie is three parts running as one service:
