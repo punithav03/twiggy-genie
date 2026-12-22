@@ -1,0 +1,29 @@
+# Render Blueprint: one web service serves Genie (/), the Commerce API (/api)
+# and the MCP server (/mcp). The database is Neon Postgres (DATABASE_URL).
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci
+    # Applies migrations, loads the dataset (idempotent), refreshes demo
+    # accounts, then starts the server and the order simulator.
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SIMULATOR_SPEED
+        value: "10"
+      # Set these in the Render dashboard (never committed):
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
