@@ -39,7 +39,7 @@ export interface Llm {
 export type AgentEvent =
   | { type: 'meta'; conversation_id: string }
   | { type: 'text'; delta: string }
-  | { type: 'tool_start'; id: string; name: string; summary: string }
+  | { type: 'tool_start'; id: string; name: string; summary: string; /** What the step looked for, for the app's step details. */ args: Record<string, unknown> }
   | { type: 'tool_end'; id: string; ok: boolean; summary: string; ms: number; code?: string }
   | { type: 'preview'; preview: Record<string, unknown> }
   | { type: 'order'; order: Record<string, unknown> }
@@ -316,7 +316,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     let args = applyLimits(name, rawArgs, conv.limits);
 
     if (name === 'add_to_cart' && !cartAsked) {
-      emit({ type: 'tool_start', id, name, summary: 'waiting for you to choose' });
+      emit({ type: 'tool_start', id, name, summary: 'waiting for you to choose', args: {} });
       emit({ type: 'tool_end', id, ok: false, summary: 'you pick; tap Add on a dish', ms: 0, code: 'USER_CHOICE_REQUIRED' });
       return {
         error: {
@@ -329,7 +329,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     if (name === 'place_order') {
       const blocked = gatePlaceOrder();
       if (blocked) {
-        emit({ type: 'tool_start', id, name, summary: 'waiting for your confirmation' });
+        emit({ type: 'tool_start', id, name, summary: 'waiting for your confirmation', args: {} });
         emit({ type: 'tool_end', id, ok: false, summary: blocked.summary, ms: 0, code: blocked.code });
         return { error: { code: blocked.code, message: blocked.message } };
       }
@@ -337,7 +337,8 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       args = { confirmation_id: conv.lastPreview!.id, ...(conv.lastPreview!.requiresSecond ? { acknowledged_total: conv.lastPreview!.total } : {}) };
     }
 
-    emit({ type: 'tool_start', id, name, summary: name === 'place_order' ? `the preview you said yes to (₹${conv.lastPreview!.total})` : argSummary(args) });
+    const shownArgs = Object.fromEntries(Object.entries(args).filter(([k, v]) => k !== 'confirmation_id' && k !== 'acknowledged_total' && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)));
+    emit({ type: 'tool_start', id, name, summary: name === 'place_order' ? `the preview you said yes to (₹${conv.lastPreview!.total})` : argSummary(args), args: shownArgs });
     const t0 = Date.now();
     const result = (await client.callTool({ name, arguments: args })) as CallToolResult;
     const ms = Date.now() - t0;

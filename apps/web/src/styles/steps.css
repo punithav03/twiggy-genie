@@ -1,0 +1,46 @@
+/* ==========================================================================
+   Genie's working steps: one line per reply, with a dropdown of details
+   ========================================================================== */
+.steps { align-self: flex-start; margin-left: 42px; width: fit-content; max-width: min(640px, calc(100% - 42px)); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 3px rgba(28, 32, 51, .04); overflow: hidden; transition: box-shadow .2s, border-color .2s; }
+.steps:hover { border-color: #D5DAEC; }
+.steps.open { width: min(640px, calc(100% - 42px)); box-shadow: var(--card-shadow); }
+.steps-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 8px; border: 0; background: none; font: 600 14px var(--body); color: var(--ink); cursor: pointer; text-align: left; }
+span.steps-head { cursor: default; }
+.steps-ic { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ok-soft); color: var(--ok); }
+.steps-ic svg { width: 14px; height: 14px; stroke-width: 3; }
+.steps.busy .steps-ic { background: #FFEDE5; }
+.steps.held .steps-ic { background: #FFEDE5; color: var(--accent); }
+.steps.failed .steps-ic { background: var(--warn-soft); color: var(--warn); }
+.steps-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #FFC9B5; border-top-color: var(--accent); animation: steps-rot .75s linear infinite; }
+@keyframes steps-rot { to { transform: rotate(360deg); } }
+.steps-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.steps-text.shimmer { background: linear-gradient(90deg, #8A90AA 0%, #1C2033 35%, #8A90AA 70%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: steps-shimmer 1.5s linear infinite; }
+@keyframes steps-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.steps-count { flex: none; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--surface-2); padding: 2px 8px; border-radius: 999px; }
+.steps-chev { flex: none; display: flex; color: var(--muted); }
+.steps-chev svg { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .2s ease; }
+.steps.open .steps-chev svg { transform: rotate(90deg); }
+span.steps-head .steps-chev { display: none; }
+
+.steps-list { list-style: none; margin: 0; padding: 12px 14px 14px; border-top: 1px dashed var(--line); display: grid; gap: 12px; animation: steps-open .22s ease both; }
+@keyframes steps-open { from { opacity: 0; transform: translateY(-4px); } }
+.steps-list li { display: flex; gap: 10px; position: relative; }
+.steps-list li + li::before { content: ""; position: absolute; left: 14px; top: -12px; height: 12px; width: 1px; background: var(--line); }
+.sl-ic { flex: none; width: 29px; height: 29px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
+.sl-ic svg { width: 15px; height: 15px; }
+.sl-body { display: grid; gap: 5px; min-width: 0; }
+.sl-body > b { font: 700 13.5px var(--body); color: var(--ink); line-height: 1.35; padding-top: 5px; }
+.sl-args { display: flex; flex-wrap: wrap; gap: 6px; }
+.sl-args span { font-size: 12px; padding: 3px 9px; border-radius: 8px; background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.sl-args i { font-style: normal; color: var(--muted); font-weight: 500; margin-right: 5px; }
+.sl-res { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ok-ink); }
+.sl-res.none, li.bad .sl-res { color: var(--warn); }
+li.held .sl-res { color: var(--accent-ink); }
+.sl-tech { font: 11px var(--mono); color: #9AA0B8; }
+
+@media (max-width: 760px) {
+  .steps, .steps.open { margin-left: 0; max-width: 100%; }
+  .steps.open { width: 100%; }
+  .steps-head { font-size: 13.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .steps-spin, .steps-text.shimmer { animation: none; } .steps-text.shimmer { color: var(--ink); background: none; } }

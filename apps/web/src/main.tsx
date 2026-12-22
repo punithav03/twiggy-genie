@@ -9,6 +9,8 @@ import './styles/media.css';
 import './styles/genie.css';
 import './styles/mobile.css';
 import './styles/login.css';
+import './styles/steps.css';
+import './styles/journey.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

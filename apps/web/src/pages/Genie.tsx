@@ -6,6 +6,7 @@ import { DishCard, DishImage } from '../components/DishCard';
 import { Icon, type IconName } from '../components/Icon';
 import { OrderChip } from '../components/OrderChip';
 import { PreviewCard } from '../components/PreviewCard';
+import { Steps, type Step } from '../components/Steps';
 import { TopBar } from '../components/TopBar';
 import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -17,15 +18,11 @@ import type { Dish, Order, Preview, SearchResult, User } from '../lib/types';
 type Item =
   | { id: string; kind: 'user'; text: string }
   | { id: string; kind: 'bot'; text: string; streaming: boolean }
-  | { id: string; kind: 'tool'; name: string; summary: string; result?: string; ms?: number; ok?: boolean; held?: boolean }
+  | ({ kind: 'tool' } & Step)
   | { id: string; kind: 'preview'; preview: Preview; closed?: boolean }
   | { id: string; kind: 'order'; order: Order }
   | { id: string; kind: 'dishes'; dishes: Dish[] }
   | { id: string; kind: 'notice'; text: string };
-
-const TOOL_ICON: Record<string, IconName> = { search_restaurants: 'search', get_menu: 'store', add_to_cart: 'cart', update_cart_item: 'cart', view_cart: 'cart', preview_order: 'receipt', place_order: 'receipt', track_order: 'bag', cancel_order: 'bag' };
-/** Plain words for each step, shown on phones instead of the technical trace. */
-const TOOL_LABEL: Record<string, string> = { search_restaurants: 'Searching restaurants', get_menu: 'Reading the menu', add_to_cart: 'Adding to your cart', update_cart_item: 'Updating your cart', view_cart: 'Checking your cart', clear_cart: 'Clearing your cart', preview_order: 'Preparing your preview', place_order: 'Placing your order', track_order: 'Checking your order', cancel_order: 'Cancelling your order', get_profile: 'Checking your profile' };
 
 /** Safety holds by the server (not failures): Genie waits for the user's yes. */
 const HELD = new Set(['USER_CONFIRMATION_REQUIRED', 'SECOND_CONFIRMATION_REQUIRED', 'PREVIEW_REQUIRED', 'USER_CHOICE_REQUIRED']);
@@ -79,6 +76,19 @@ function Rich({ text }: { text: string }) {
   return <>{blocks.map((b, i) => (b.list
     ? <ul key={i} className="rich-list">{b.lines.map((l, j) => <li key={j}><Inline text={l} /></li>)}</ul>
     : <span key={i} className="rich-p"><Inline text={b.lines[0]!} /></span>))}</>;
+}
+
+/** Groups consecutive tool steps so each reply shows one activity line. */
+function groupSteps(items: Item[]): Array<Exclude<Item, { kind: 'tool' }> | Step[]> {
+  const out: Array<Exclude<Item, { kind: 'tool' }> | Step[]> = [];
+  for (const it of items) {
+    if (it.kind === 'tool') {
+      const last = out[out.length - 1];
+      if (Array.isArray(last)) last.push(it);
+      else out.push([it]);
+    } else out.push(it);
+  }
+  return out;
 }
 
 /** Runs a state change as a smooth "view transition" where the browser supports it. */
@@ -150,7 +160,7 @@ export function Genie() {
             if (!botId) { botId = nextId(); const id = botId; push({ id, kind: 'bot', text: e.delta, streaming: true }); }
             else patch(botId, (it) => (it.kind === 'bot' ? { ...it, text: it.text + e.delta } : it));
             break;
-          case 'tool_start': botId = null; push({ id: e.id, kind: 'tool', name: e.name, summary: e.summary }); break;
+          case 'tool_start': botId = null; push({ id: e.id, kind: 'tool', name: e.name, summary: e.summary, args: e.args }); break;
           case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok, held: HELD.has(e.code ?? '') } : it)); break;
           case 'preview': push({ id: nextId(), kind: 'preview', preview: e.preview }); break;
           case 'order': setItems((xs) => [...xs.map((x) => (x.kind === 'preview' ? { ...x, closed: true } : x)), { id: nextId(), kind: 'order', order: e.order }]); notify(e.order); break;
@@ -245,24 +255,24 @@ export function Genie() {
           <>
             <div className="log2" ref={log} aria-live="polite">
               <div className="log-inner">
-                {items.map((it) => {
+                {groupSteps(items).map((it, idx, all) => {
+                  if (Array.isArray(it)) {
+                    // Genie's steps for this reply as one line; "active" while it is still working on them.
+                    const last = idx === all.length - 1;
+                    return <Steps key={it[0]!.id} steps={it} active={busy && last} />;
+                  }
                   switch (it.kind) {
                     case 'user': return <div key={it.id} className="msg user enter"><p>{it.text}</p></div>;
                     case 'bot': return <div key={it.id} className="msg bot enter"><span className="bot-av" aria-hidden="true"><Icon name="spark" /></span><p className="rich"><Rich text={it.text} />{it.streaming && <span className="caret" />}</p></div>;
-                    case 'tool': return (
-                      <div key={it.id} className={`tool enter ${it.result === undefined ? 'running' : 'done'}${it.held ? ' held' : it.ok === false ? ' failed' : ''}`}>
-                        <span className="ic"><Icon name={TOOL_ICON[it.name] ?? 'spark'} /></span>
-                        <span className="tool-txt"><b className="t-name">{it.name}</b><span className="t-sum">{it.summary && <> · {it.summary}</>}</span><span className="t-label">{it.held ? 'Waiting for you' : TOOL_LABEL[it.name] ?? it.name}</span></span>
-                        <span className="tool-res">{it.result === undefined ? <span className="spinner" aria-hidden="true" /> : <span className="ms" title={it.result}>{it.result}{it.held ? '' : ` · ${it.ms} ms`}</span>}</span>
-                      </div>
-                    );
                     case 'preview': return <PreviewCard key={it.id} preview={it.preview} closed={it.closed} onPlaced={placed} onRefresh={() => void review()} />;
                     case 'order': return <OrderChip key={it.id} initial={it.order} />;
                     case 'dishes': return <div key={it.id} className="dish-row enter" aria-label="Suggested dishes">{it.dishes.map((d) => <DishCard key={d.id} dish={d} />)}</div>;
                     default: return <div key={it.id} className="notice enter" role="alert">{it.text}</div>;
                   }
                 })}
-                {busy && !items.some((x) => x.kind === 'bot' && x.streaming) && <div className="typing enter" aria-label="Genie is thinking"><i /><i /><i /></div>}
+                {busy && !items.some((x) => x.kind === 'bot' && x.streaming) && items[items.length - 1]?.kind !== 'tool' && (
+                  <div className="steps busy enter" aria-label="Genie is thinking"><span className="steps-head"><span className="steps-ic"><span className="steps-spin" /></span><span className="steps-text shimmer">Thinking…</span></span></div>
+                )}
               </div>
             </div>
             <div className="dock">{composer}</div>
