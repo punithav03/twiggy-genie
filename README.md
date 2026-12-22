@@ -30,6 +30,18 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Genie web app and agent | ⏳ |
 | Evals | ⏳ |
 
+## Test logins
+
+Three demo accounts, each showing different safety rules. Password for all: **`TwiggyDemo2026`**
+
+| Email | Profile | Try |
+|---|---|---|
+| `veg.demo@twiggy.app` | Vegetarian, peanut allergy, Bengaluru, budget ₹500 | "order something spicy under ₹300, no peanuts" · "chicken biryani" (refused) |
+| `jain.demo@twiggy.app` | Jain, gluten-free, Mumbai, budget ₹400 | "a light Jain lunch" |
+| `nonveg.demo@twiggy.app` | Non-vegetarian, shellfish allergy, Chennai, budget ₹800 | "I want prawn curry" (refused, safe alternatives offered) |
+
+Demo profiles and carts are reset on every deploy. To create a fresh test user with any profile, use `POST /api/eval/token` (below).
+
 ## Quick start
 
 Requirements: Node.js 20+ and Docker.
@@ -38,6 +50,7 @@ Requirements: Node.js 20+ and Docker.
 npm install
 cp .env.example .env        # then set POSTGRES_PASSWORD and use it in both database URLs
 npm run setup               # starts Postgres in Docker, applies migrations, loads the dataset
+npm run seed:demo           # optional: demo accounts (set DEMO_PASSWORD in .env first)
 npm run dev                 # http://localhost:3000
 ```
 
