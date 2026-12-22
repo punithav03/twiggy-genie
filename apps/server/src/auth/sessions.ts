@@ -48,8 +48,14 @@ export async function createAccessToken(
 }
 
 export async function userFromAccessToken(token: string): Promise<User | undefined> {
+  return (await verifyAccessToken(token))?.user;
+}
+
+/** Resolves a bearer token to its user and expiry, or undefined if unknown, revoked or expired. */
+export async function verifyAccessToken(token: string): Promise<{ user: User; expiresAt: Date } | undefined> {
+  if (!token.startsWith(TOKEN_PREFIX)) return undefined;
   const [row] = await db
-    .select({ user: users, tokenId: accessTokens.id, lastUsedAt: accessTokens.lastUsedAt })
+    .select({ user: users, tokenId: accessTokens.id, lastUsedAt: accessTokens.lastUsedAt, expiresAt: accessTokens.expiresAt })
     .from(accessTokens)
     .innerJoin(users, eq(users.id, accessTokens.userId))
     .where(
@@ -60,5 +66,5 @@ export async function userFromAccessToken(token: string): Promise<User | undefin
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 60_000) {
     await db.update(accessTokens).set({ lastUsedAt: new Date() }).where(eq(accessTokens.id, row.tokenId));
   }
-  return row.user;
+  return { user: row.user, expiresAt: row.expiresAt };
 }

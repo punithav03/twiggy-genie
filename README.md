@@ -19,11 +19,12 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Dataset load (120 restaurants, 3,000 dishes) | ✅ |
 | Sign up, sign in, profile (diet, allergens, budget, address) | ✅ |
 | `POST /api/eval/token` | ✅ |
-| Search with filters and ETA, menus | ✅ |
+| Search with filters and ETA, menus, typo-tolerant queries | ✅ |
 | Cart with guardrails (closed, diet, allergen, one restaurant, limit) | ✅ |
+| Preview, confirmation id, place, track, cancel | ✅ |
+| Order status simulator | ✅ |
+| MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
-| Preview, confirmation id, place, track, cancel | ⏳ |
-| MCP server (8 tools) | ⏳ |
 | Genie web app and agent | ⏳ |
 | Evals | ⏳ |
 
@@ -66,10 +67,58 @@ Use it as `Authorization: Bearer <token>`:
 curl -s "http://localhost:3000/api/restaurants?query=paneer&max_price=300" -H "Authorization: Bearer tgy_..."
 ```
 
+## Connect an MCP client
+
+The MCP server is at `/mcp` (Streamable HTTP). Every request needs `Authorization: Bearer <token>` (see above).
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Add a server: type **Streamable HTTP**, URL `http://localhost:3000/mcp`. In the server's **Settings → Custom Headers**, add `Authorization` = `Bearer tgy_...`, then connect.
+
+**Claude Desktop / Cursor / claude.ai**: add a remote MCP server with the same URL and the `Authorization` header.
+
+### Tools
+
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Restaurants in the user's city with safe matching dishes; filters for cuisine, price, rating, ETA, spice |
+| `get_menu` | A restaurant's safe dishes, plus how many were hidden and why |
+| `add_to_cart` | Add a dish or set its quantity (all guardrails enforced) |
+| `view_cart` | Items, total, ETA, budget left |
+| `preview_order` | Issues a single-use `confirmation_id`, valid 5 minutes |
+| `place_order` | Requires that `confirmation_id`; above ₹2,000 also `acknowledged_total` (a total above the user's budget only adds a warning to the preview) |
+| `track_order` | Status, minutes remaining, timeline |
+| `cancel_order` | Only before preparation starts |
+| `update_cart_item`, `clear_cart`, `get_profile` | Helpers for multi-turn edits |
+
+Errors come back with a stable `code` (for example `DIET_CONFLICT`, `CONFIRMATION_EXPIRED`) and a message that says what to do next.
+
+## Order simulator
+
+Orders move on their own. To keep demos short, prep and travel run at `SIMULATOR_SPEED` (default **10×**); the first two steps are fixed so a cancel right after ordering always works.
+
+| Status | Lasts (real time) |
+|---|---|
+| PLACED | 30 s |
+| ACCEPTED | 60 s |
+| PREPARING | prep minutes ÷ 10 |
+| OUT_FOR_DELIVERY | travel minutes ÷ 10 |
+| DELIVERED | final |
+
+A typical 35-minute order is delivered in about 5 minutes. `track_order` reports time left in order minutes, as promised at checkout. Cancelling is allowed while PLACED or ACCEPTED.
+
+## Search
+
+Queries tolerate typos and common Hindi words: `paner` → paneer, `biriyani` → biryani, `murgh` → chicken. The response's `query_interpretation` lists every correction. Filler words ("something", "spicy", "lunch") are ignored; use the spice, price and ETA filters instead. Safety filters always apply after matching.
+
 ## Project layout
 
 ```
-apps/server      Express service: Commerce API, guardrails, auth (MCP and agent next)
+apps/server      Express service: Commerce API, guardrails, auth, order simulator, MCP server
 apps/web         Genie web app
 packages/shared  Domain vocabulary shared by server, web and evals
 evals            Eval runner and results

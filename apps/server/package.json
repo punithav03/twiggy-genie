@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@node-rs/argon2": "^2.2.2",
     "@twiggy/shared": "0.1.0",
     "cookie-parser": "^1.4.7",

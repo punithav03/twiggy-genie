@@ -38,7 +38,8 @@ export interface CartView {
   items: CartItemView[];
   item_count: number;
   total: number;
-  eta_minutes: number | null;
+  /** 0 when the cart is empty. */
+  eta_minutes: number;
   budget: number;
   budget_left: number;
   version: number;
@@ -80,7 +81,7 @@ export async function buildCartView(shopper: Shopper, executor: Tx | typeof db =
     items: views,
     item_count: views.reduce((s, v) => s + v.quantity, 0),
     total,
-    eta_minutes: restaurant && views.length ? etaMinutes(maxPrep, restaurant, shopper) : null,
+    eta_minutes: restaurant && views.length ? etaMinutes(maxPrep, restaurant, shopper) : 0,
     budget: shopper.budget,
     budget_left: shopper.budget - total,
     version: cart?.version ?? 0,

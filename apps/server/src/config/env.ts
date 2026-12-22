@@ -5,6 +5,8 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /** Order simulator speed: 10 means prep and travel run 10x faster than real time. */
+  SIMULATOR_SPEED: z.coerce.number().positive().max(600).default(10),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

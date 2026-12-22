@@ -8,6 +8,7 @@ import { publicRouter } from './api/public.routes';
 import { authenticate } from './auth/middleware';
 import { isProduction } from './config/env';
 import { AppError } from './lib/errors';
+import { mcpRouter } from './mcp/route';
 
 export function createApp() {
   const app = express();
@@ -20,6 +21,24 @@ export function createApp() {
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
+
+  // MCP clients may run in a browser. Auth is a bearer token (never a cookie),
+  // so allowing any origin does not expose sessions.
+  app.use('/mcp', (req, res, next) => {
+    res.set({
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
+      'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+      'Access-Control-Max-Age': '86400',
+    });
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+  app.use('/mcp', mcpRouter);
 
   const api = express.Router();
   api.use(authenticate);

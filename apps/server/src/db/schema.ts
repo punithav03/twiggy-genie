@@ -148,6 +148,8 @@ export const confirmations = pgTable(
     total: integer('total').notNull(),
     address: text('address').notNull(),
     etaMinutes: integer('eta_minutes').notNull(),
+    prepMinutes: integer('prep_minutes').notNull(),
+    travelMinutes: integer('travel_minutes').notNull(),
     requiresSecondConfirmation: boolean('requires_second_confirmation').notNull(),
     createdAt: createdAt(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -167,10 +169,18 @@ export const orders = pgTable(
     total: integer('total').notNull(),
     address: text('address').notNull(),
     etaMinutes: integer('eta_minutes').notNull(),
+    /** Longest prep time in the order and travel time, in order minutes. Drive the simulator. */
+    prepMinutes: integer('prep_minutes').notNull(),
+    travelMinutes: integer('travel_minutes').notNull(),
     placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    /** When the simulator should move this order to its next status. Null once final. */
+    nextTransitionAt: timestamp('next_transition_at', { withTimezone: true }),
   },
-  (t) => [index('orders_user_idx').on(t.userId), index('orders_status_idx').on(t.status)],
+  (t) => [
+    index('orders_user_idx').on(t.userId),
+    index('orders_next_transition_idx').on(t.nextTransitionAt),
+  ],
 );
 
 export const orderItems = pgTable(
@@ -199,3 +209,5 @@ export const orderEvents = pgTable(
 export type User = typeof users.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
 export type Dish = typeof dishes.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type Confirmation = typeof confirmations.$inferSelect;

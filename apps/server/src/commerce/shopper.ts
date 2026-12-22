@@ -5,7 +5,9 @@ import type { SafetyProfile } from '../guardrails/rules';
 /** Who is shopping, and any limits they stated in the current conversation. */
 export interface Shopper {
   userId: string;
+  name: string;
   city: City;
+  area: string;
   address: string;
   lat: number;
   lng: number;
@@ -26,7 +28,9 @@ export interface SessionLimits {
 export function shopperFromUser(user: User): Shopper {
   return {
     userId: user.id,
+    name: user.name,
     city: user.city as City,
+    area: user.area,
     address: user.address,
     lat: user.lat,
     lng: user.lng,
