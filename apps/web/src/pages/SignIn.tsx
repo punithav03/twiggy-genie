@@ -24,47 +24,52 @@ export function SignIn() {
     setError('');
     try { await fn(); navigate('/'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
-  const submit = (e: FormEvent) => { e.preventDefault(); void go(() => login(email, password)); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) { setError('Enter your email and password, or try a demo account below.'); return; }
+    void go(() => login(email.trim(), password));
+  };
 
   return (
-    <main className="auth-page">
-      <div className="signin">
-        <section className="hero">
-          <span className="rise"><Brand /></span>
-          <h1 className="rise" style={{ '--d': '.08s' } as React.CSSProperties}>Your favourite restaurant, <em>just by asking.</em></h1>
-          <p className="lead rise" style={{ '--d': '.16s' } as React.CSSProperties}>Type or speak. Genie finds it, checks your diet and allergies, and orders only when you say yes.</p>
-          <div className="hero-media rise" style={{ '--d': '.24s' } as React.CSSProperties}>
-            <div className="hero-photo"><img src="/dishes/veg-thali.webp" alt="A colourful Indian thali" /></div>
-            <div className="hero-tile t1"><img src="/dishes/paneer-butter-masala.webp" alt="" /></div>
-            <div className="hero-tile t2"><img src="/dishes/pani-puri.webp" alt="" /></div>
-            <div className="hero-float f1"><img src="/dishes/masala-dosa.webp" alt="" /><span><b>Masala Dosa</b>₹180 · 25 min</span></div>
-            <div className="hero-float f2"><span className="hf-ic">✓</span><span><b>Peanut-free</b>checked for you</span></div>
+    <main className="login">
+      <section className="login-side" aria-label="About Twiggy Genie">
+        <Brand />
+        <div className="ls-copy">
+          <h1>Your favourite restaurant, <em>just by asking.</em></h1>
+          <p className="ls-lead">Tell Genie what you feel like. It finds food that fits your diet and allergies, and orders only when you say yes.</p>
+        </div>
+        <ul className="ls-points">
+          <li><span className="ls-ic"><Icon name="shield" /></span><span><b>Allergy-safe, always</b>Only food that fits your diet and allergies.</span></li>
+          <li><span className="ls-ic"><Icon name="receipt" /></span><span><b>Preview before every order</b>Nothing is ordered until you say yes.</span></li>
+          <li><span className="ls-ic"><Icon name="spark" /></span><span><b>Works in Claude and ChatGPT</b>Connect your AI app with one link.</span></li>
+        </ul>
+        <div className="ls-dishes" aria-hidden="true">
+          {['masala-dosa', 'paneer-butter-masala', 'hyderabadi-chicken-biryani', 'pani-puri', 'gulab-jamun'].map((d) => <img key={d} src={`/dishes/${d}.webp`} alt="" />)}
+          <span>Real dishes from restaurants in 6 cities</span>
+        </div>
+      </section>
+      <section className="login-main">
+        <form className="login-card" onSubmit={submit} noValidate>
+          <div className="lc-brand"><Brand /></div>
+          <h2>Welcome back</h2>
+          <p className="lc-sub">Sign in, or try a demo account below.</p>
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <label htmlFor="password">Password</label>
+          <input id="password" type="password" autoComplete="current-password" placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="btn primary" type="submit" disabled={busy}>{busy ? <span className="spinner light" aria-hidden="true" /> : null}Sign in</button>
+          <p className="muted small lc-new">New to Twiggy? <Link to="/signup">Create an account</Link></p>
+          <div className="divider"><span>or try a demo account</span></div>
+          <div className="demos">
+            {DEMOS.map((d) => (
+              <button key={d.account} className="btn demo" type="button" disabled={busy} onClick={() => go(() => demo(d.account))}>
+                <span className={`tag ${d.tag}`}>{d.label}</span>{d.who}
+              </button>
+            ))}
           </div>
-          <ul className="points rise" style={{ '--d': '.32s' } as React.CSSProperties}>
-            <li><Icon name="shield" />Allergy-safe, always</li><li><Icon name="check" />Preview before every order</li><li><Icon name="spark" />Works in Claude and ChatGPT</li>
-          </ul>
-        </section>
-        <section className="auth">
-          <form className="card rise" style={{ '--d': '.2s' } as React.CSSProperties} onSubmit={submit} noValidate>
-            <h2>Welcome back</h2>
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" autoComplete="current-password" placeholder="Your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="btn primary" type="submit" disabled={busy}>{busy ? <span className="spinner light" aria-hidden="true" /> : null}Sign in</button>
-            <p className="muted small">New to Twiggy? <Link to="/signup">Create an account</Link></p>
-            <div className="divider"><span>or try a demo account</span></div>
-            <div className="demos">
-              {DEMOS.map((d) => (
-                <button key={d.account} className="btn demo" type="button" disabled={busy} onClick={() => go(() => demo(d.account))}>
-                  <span className={`tag ${d.tag}`}>{d.label}</span>{d.who}
-                </button>
-              ))}
-            </div>
-          </form>
-        </section>
-      </div>
+        </form>
+      </section>
     </main>
   );
 }

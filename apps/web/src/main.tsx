@@ -8,6 +8,7 @@ import './styles/pages.css';
 import './styles/media.css';
 import './styles/genie.css';
 import './styles/mobile.css';
+import './styles/login.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

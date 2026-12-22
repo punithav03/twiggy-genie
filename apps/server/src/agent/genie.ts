@@ -60,10 +60,16 @@ export function cardsForReply(text: string, seen: Map<string, DishCard[]>, max =
   const lower = text.toLowerCase();
   for (const m of text.matchAll(/\*\*([^*]{2,80})\*\*/g)) {
     const named = m[1]!.trim().toLowerCase();
-    const options = seen.get(named) ?? seen.get(dishBaseName(named));
-    if (!options?.length) continue;
-    const pick = options.find((o) => lower.includes(o.restaurant_name.toLowerCase())) ?? options[0]!;
-    if (!out.some((o) => o.id === pick.id)) out.push(pick);
+    const options = [...(seen.get(named) ?? []), ...(seen.get(dishBaseName(named)) ?? [])].filter((o) => !out.some((c) => c.id === o.id));
+    if (!options.length) continue;
+    // The restaurant is named right after the dish ("**X** from Y - ₹228"): read only that line.
+    const from = m.index! + m[0].length;
+    const stops = [text.indexOf('\n', from), text.indexOf('**', from)].filter((i) => i !== -1);
+    const context = text.slice(from, stops.length ? Math.min(...stops) : undefined).toLowerCase();
+    const exact = (o: DishCard) => o.name.toLowerCase() === named;
+    const here = (o: DishCard) => context.includes(o.restaurant_name.toLowerCase());
+    const pick = options.find((o) => exact(o) && here(o)) ?? options.find(here) ?? options.find(exact) ?? options[0]!;
+    out.push(pick);
     if (out.length === max) break;
   }
   if (out.length) return out;

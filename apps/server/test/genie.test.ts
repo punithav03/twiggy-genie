@@ -110,6 +110,17 @@ describe('dish cards for a reply', () => {
   it('falls back to the best dish of each restaurant the reply names', () => {
     expect(cardsForReply('Sweet Corner 85 is close by.', seen).map((c) => c.id)).toEqual(['D1']);
   });
+  it('shows one card per option when the same dish comes from several restaurants', () => {
+    const c = (id: string, name: string, rest: string) => card(id, name, rest);
+    const same = new Map<string, DishCard[]>([
+      ['chettinad chicken', [c('S', 'Chettinad Chicken (Special)', 'Tiffin Junction 90'), c('A', 'Chettinad Chicken', 'Dragon Hub 66'), c('B', 'Chettinad Chicken', 'Biryani Co 42')]],
+      ['chettinad chicken (special)', [c('S', 'Chettinad Chicken (Special)', 'Tiffin Junction 90')]],
+    ]);
+    const reply = 'I found some great options:\n* **Chettinad Chicken** from Dragon Hub 66 - ₹228\n* **Chettinad Chicken** from Biryani Co 42 - ₹277\n* **Chettinad Chicken (Special)** from Tiffin Junction 90 - ₹272\nWhich one?';
+    expect(cardsForReply(reply, same).map((x) => x.id)).toEqual(['A', 'B', 'S']);
+    const oneLine = 'Options: **Chettinad Chicken** from Biryani Co 42, **Chettinad Chicken** from Dragon Hub 66, or **Chettinad Chicken (Special)** from Tiffin Junction 90.';
+    expect(cardsForReply(oneLine, same).map((x) => x.id)).toEqual(['B', 'A', 'S']);
+  });
   it('never repeats a dish', () => {
     expect(cardsForReply('**Medu Vada**, and again **Medu Vada**', seen)).toHaveLength(1);
   });
