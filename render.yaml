@@ -8,7 +8,8 @@ services:
     plan: free
     branch: main
     autoDeploy: true
-    buildCommand: npm ci
+    # Dev dependencies are needed to build the web app (NODE_ENV=production would skip them).
+    buildCommand: npm ci --include=dev && npm run build -w @twiggy/web
     # Applies migrations, loads the dataset (idempotent), refreshes demo
     # accounts, then starts the server and the order simulator.
     startCommand: npm start
