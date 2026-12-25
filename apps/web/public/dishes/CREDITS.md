@@ -17,7 +17,7 @@ Every dish photo comes from [Wikimedia Commons](https://commons.wikimedia.org) u
 | Dal Makhani | [Punjabi style Dal Makhani.jpg](https://commons.wikimedia.org/wiki/File:Punjabi_style_Dal_Makhani.jpg) | Radhikamprabhu82 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Egg Biryani | [An Egg Biryani.jpg](https://commons.wikimedia.org/wiki/File:An_Egg_Biryani.jpg) | Thamizhpparithi Maari | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Egg Fried Rice | [Egg fried rice.jpg](https://commons.wikimedia.org/wiki/File:Egg_fried_rice.jpg) | ProjectManhattan | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0) |
-| Fish Fry | [Fried Fish and French Fries.jpg](https://commons.wikimedia.org/wiki/File:Fried_Fish_and_French_Fries.jpg) | Unknown | Public domain |
+| Fish Fry | [Fish Fry - Indian Desi Kitchen (Homemade), Akola - Maharashtra - DSC 0001 01.jpg](https://commons.wikimedia.org/wiki/File:Fish_Fry_-_Indian_Desi_Kitchen_%28Homemade%29%2C_Akola_-_Maharashtra_-_DSC_0001_01.jpg) | IndianDesiKitchen | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Fruit Custard | [Custard.jpg](https://commons.wikimedia.org/wiki/File:Custard.jpg) | No machine-readable author provided. Interiot~commonswiki assumed (based on copyright claims). | [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/) |
 | Grilled Chicken Bowl | [A large mixed salad.jpg](https://commons.wikimedia.org/wiki/File:A_large_mixed_salad.jpg) | Gatorfan252525 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Gulab Jamun | [Gulab-jamun-wallpaper-1.jpg](https://commons.wikimedia.org/wiki/File:Gulab-jamun-wallpaper-1.jpg) | Sapra5379 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
@@ -38,7 +38,7 @@ Every dish photo comes from [Wikimedia Commons](https://commons.wikimedia.org) u
 | Pani Puri | [Pani Puri1.JPG](https://commons.wikimedia.org/wiki/File:Pani_Puri1.JPG) | Sruthi612 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Pav Bhaji | [Bambayya Pav bhaji.jpg](https://commons.wikimedia.org/wiki/File:Bambayya_Pav_bhaji.jpg) | Rupali Banarase | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Peanut Chikki | [Peanut Chikki.JPG](https://commons.wikimedia.org/wiki/File:Peanut_Chikki.JPG) | Zeel Patel | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
-| Prawn Curry | [Goan prawn curry.jpg](https://commons.wikimedia.org/wiki/File:Goan_prawn_curry.jpg) | Schellack at English Wikipedia | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) |
+| Prawn Curry | [Prawns Masala.jpg](https://commons.wikimedia.org/wiki/File:Prawns_Masala.jpg) | Aiswaryamenonp | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Quinoa Salad | [BuddhaBowlLot.jpg](https://commons.wikimedia.org/wiki/File:BuddhaBowlLot.jpg) | PizzaMan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Rasmalai | [Ras Malai 2.JPG](https://commons.wikimedia.org/wiki/File:Ras_Malai_2.JPG) | Shaharbano | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
 | Rava Upma | [A photo of Upma.jpg](https://commons.wikimedia.org/wiki/File:A_photo_of_Upma.jpg) | Thamizhpparithi Maari | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |

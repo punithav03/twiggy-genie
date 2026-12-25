@@ -36,17 +36,14 @@ export function SignIn() {
         <Brand />
         <div className="ls-copy">
           <h1>Your favourite restaurant, <em>just by asking.</em></h1>
-          <p className="ls-lead">Tell Genie what you feel like. It finds food that fits your diet and allergies, and orders only when you say yes.</p>
+          <p className="ls-lead">Say what you feel like. Genie finds it, and you decide.</p>
         </div>
-        <ul className="ls-points">
-          <li><span className="ls-ic"><Icon name="shield" /></span><span><b>Allergy-safe, always</b>Only food that fits your diet and allergies.</span></li>
-          <li><span className="ls-ic"><Icon name="receipt" /></span><span><b>Preview before every order</b>Nothing is ordered until you say yes.</span></li>
-          <li><span className="ls-ic"><Icon name="spark" /></span><span><b>Works in Claude and ChatGPT</b>Connect your AI app with one link.</span></li>
-        </ul>
-        <div className="ls-dishes" aria-hidden="true">
-          {['masala-dosa', 'paneer-butter-masala', 'hyderabadi-chicken-biryani', 'pani-puri', 'gulab-jamun'].map((d) => <img key={d} src={`/dishes/${d}.webp`} alt="" />)}
-          <span>Real dishes from restaurants in 6 cities</span>
+        <div className="ls-mosaic" aria-hidden="true">
+          <img className="m1" src="/dishes/masala-dosa.webp" alt="" />
+          <img className="m2" src="/dishes/paneer-butter-masala.webp" alt="" />
+          <img className="m3" src="/dishes/hyderabadi-chicken-biryani.webp" alt="" />
         </div>
+        <p className="ls-promise">Fits your diet and allergies <i /> Nothing ordered until you say yes <i /> Works in Claude too</p>
       </section>
       <section className="login-main">
         <form className="login-card" onSubmit={submit} noValidate>

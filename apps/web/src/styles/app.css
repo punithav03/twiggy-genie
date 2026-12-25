@@ -1,29 +1,33 @@
 /* Twiggy Genie web app · "Genie Table" theme (ported from the approved design prototype). */
-@font-face{font-family:'Nunito';font-style:normal;font-weight:600 900;font-display:swap;src:url(/fonts/Nunito-normal-600_900.woff2) format('woff2')}
-@font-face{font-family:'Nunito Sans';font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/NunitoSans-normal-400_800.woff2) format('woff2')}
-:root{--display:Nunito,system-ui,sans-serif;--body:"Nunito Sans",system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace;
---page:#EEF1FB;--bg:#F7F8FD;--surface:#FFFFFF;--surface-2:#F1F3FA;--ink:#1C2033;--muted:#5A607C;--line:#E3E6F2;
---accent:#FF6A3D;--accent-ink:#D2461A;--on-accent:#FFFFFF;--accent-line:#FFD2C2;--focus:#6C63FF;
---hero:#FFF1E8;--hero-ink:#1C2033;--hero-muted:#4E5470;--accent-on-hero:#E9501F;
---user-bg:#1C2033;--user-ink:#FFFFFF;--tool-bg:#F6F7FC;--tool-line:#DADEF0;
---veg:#18864A;--veg-soft:#DFF5E8;--jain:#8A5A00;--jain-soft:#FFF0CC;--nv:#C23B1C;--nv-soft:#FFE3DA;--warn:#B23A16;--warn-soft:#FFE6DC;--ok:#18A06E;--ok-soft:#E0F6EC;--ok-ink:#0F7A52;
---r:16px;--r-sm:8px;--r-lg:24px;--frame-r:34px;--r-btn:999px;--r-logo:12px;
---shadow:0 2px 4px rgba(28,32,51,.04),0 24px 60px rgba(28,32,51,.10);--card-border:1px solid #ECEEF6;--card-shadow:0 1px 2px rgba(28,32,51,.05),0 12px 32px rgba(28,32,51,.08);
---bubble-shadow:0 4px 14px rgba(28,32,51,.06);--btn-shadow:0 10px 22px rgba(255,106,61,.32);--composer-shadow:0 12px 30px rgba(28,32,51,.08);--logo-shadow:0 8px 18px rgba(255,106,61,.35);
---ease:cubic-bezier(.34,1.4,.64,1);--display-weight:900;--bezel:#1C2033;--scene-shadow:0 20px 50px rgba(255,106,61,.18);
---sc-bg:#FFF3EA;--sc-ink:#2B2F45;--sc-wall:#FFE3D1;--sc-a1:#FF6A3D;--sc-a2:#FFC145;--sc-a3:#4CC3A5;--sc-glass:#CFE9F7;--sc-door:#6C63FF;
---sc-skin:#F4B88C;--sc-hair:#3A2618;--sc-coat:#FFFFFF;--sc-apron:#FF6A3D;--sc-pan:#3A3F5C;--sc-pan-dark:#262A3F;--sc-flame1:#FF6A3D;--sc-flame2:#FFC145;
+@font-face{font-family:'Fraunces';font-style:normal;font-weight:400 900;font-display:swap;src:url(/fonts/Fraunces-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Fraunces';font-style:normal;font-weight:400 900;font-display:swap;src:url(/fonts/Fraunces-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/InstrumentSans-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/InstrumentSans-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* "Saffron & Ink": warm paper, espresso ink, one saffron accent. Food photos carry the colour. */
+:root{--display:Fraunces,Georgia,"Times New Roman",serif;--body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Consolas,monospace;
+--page:#F1EADD;--bg:#FAF6EE;--surface:#FFFEFB;--surface-2:#F4EEE3;--ink:#221A15;--muted:#6F6359;--line:#E8DFD1;
+--saffron:#F2A91E;--saffron-deep:#D98E00;--tint:#FBF0D6;--tint-line:#EBD49C;
+--accent:#221A15;--accent-ink:#8A5300;--on-accent:#FFFEFB;--accent-line:#D9CBB3;--focus:#B26B00;
+--hero:#F6EBD3;--hero-ink:#221A15;--hero-muted:#5F5348;--accent-on-hero:#8A5300;
+--user-bg:#221A15;--user-ink:#FFFEFB;--tool-bg:#F7F2E8;--tool-line:#E8DFD1;
+--veg:#18864A;--veg-soft:#DFF5E8;--jain:#8A5A00;--jain-soft:#FFF0CC;--nv:#C23B1C;--nv-soft:#FFE3DA;--warn:#B23A16;--warn-soft:#FBE5DA;--ok:#18A06E;--ok-soft:#E0F6EC;--ok-ink:#0F7A52;
+--r:12px;--r-sm:8px;--r-lg:20px;--frame-r:28px;--r-btn:12px;--r-logo:12px;
+--shadow:0 2px 4px rgba(52,36,20,.04),0 24px 60px rgba(52,36,20,.12);--card-border:1px solid #EFE7DA;--card-shadow:0 1px 2px rgba(52,36,20,.05),0 10px 28px rgba(52,36,20,.07);
+--bubble-shadow:0 3px 12px rgba(52,36,20,.06);--btn-shadow:0 6px 16px rgba(52,36,20,.16);--composer-shadow:0 12px 30px rgba(52,36,20,.08);--logo-shadow:none;
+--ease:cubic-bezier(.34,1.4,.64,1);--display-weight:600;--bezel:#221A15;--scene-shadow:0 20px 50px rgba(52,36,20,.14);
+--sc-bg:var(--tint);--sc-ink:#2B2F45;--sc-wall:#FFE3D1;--sc-a1:var(--saffron);--sc-a2:#FFC145;--sc-a3:#4CC3A5;--sc-glass:#CFE9F7;--sc-door:var(--focus);
+--sc-skin:#F4B88C;--sc-hair:#3A2618;--sc-coat:#FFFFFF;--sc-apron:var(--saffron);--sc-pan:#3A3F5C;--sc-pan-dark:#262A3F;--sc-flame1:var(--saffron);--sc-flame2:#FFC145;
 --sc-food1:#FFF6DE;--sc-food2:#F2545B;--sc-food3:#38B26C;--sc-counter:#F6D3B8;--sc-dark:#2B2F45;--sc-steam:#FFFFFF;
---sc-city-far:#C6DCF2;--sc-city-near:#9FC2E6;--sc-road:#4A5070;--sc-wheel:#22263A;--sc-dash:#FFFFFF;--sc-scooter:#FF6A3D;--sc-box:#FFC145;--sc-rider:#4CC3A5;--sc-helmet:#FF6A3D;--sc-bag:#EDBB86;--sc-bag-dark:#D19A5E;--sc-ok:#18A06E;}
+--sc-city-far:#C6DCF2;--sc-city-near:#9FC2E6;--sc-road:#4A5070;--sc-wheel:#22263A;--sc-dash:#FFFFFF;--sc-scooter:var(--saffron);--sc-box:#FFC145;--sc-rider:#4CC3A5;--sc-helmet:var(--saffron);--sc-bag:#EDBB86;--sc-bag-dark:#D19A5E;--sc-ok:#18A06E;}
 .card,.journey,.preview{border-radius:28px}
 .msg{border-radius:22px}
-.hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:#FFE1CF;right:-140px;bottom:-160px}
+.hero::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:var(--tint);right:-140px;bottom:-160px}
 .hero>*{position:relative}
-.pill,.chip{box-shadow:0 2px 6px rgba(28,32,51,.05)}
+.pill,.chip{box-shadow:0 2px 6px rgba(52, 36, 20,.05)}
 .j-stage,.lottie-scene{border-radius:26px}
 .doc-nav nav a[aria-current]{background:var(--accent);border-color:var(--accent);color:#fff}
 .hero-scene{max-width:460px}
-.j-stage{box-shadow:inset 0 0 0 1px #F3E4D8}
+.j-stage{box-shadow:inset 0 0 0 1px var(--line)}
 /* Twiggy Genie design prototype: shared structure. Themes set the variables. */
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -65,7 +69,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px 
 
 /* ---------- brand ---------- */
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
-.logo { width: 36px; height: 36px; border-radius: var(--r-logo, 11px); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font: 900 19px var(--display); box-shadow: var(--logo-shadow, none); }
+.logo { width: 36px; height: 36px; border-radius: var(--r-logo, 11px); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font: 700 19px var(--body); box-shadow: var(--logo-shadow, none); }
 
 /* ---------- sign in ---------- */
 .signin { display: flex; flex-wrap: wrap; min-height: 680px; }
@@ -170,7 +174,7 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px 
 .j-title { margin: 2px 0 0; font-family: var(--display); font-size: 22px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
 .j-sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 .j-eta { flex: none; min-width: 70px; text-align: center; padding: 8px 10px; border-radius: var(--r); background: var(--accent); color: var(--on-accent); line-height: 1; }
-.j-eta b { display: block; font: 800 28px/1 var(--display); font-variant-numeric: tabular-nums; }
+.j-eta b { display: block; font: 600 28px/1 var(--display); font-variant-numeric: tabular-nums; }
 .j-eta span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .is-done .j-eta { background: var(--ok); color: #fff; }
 .j-eta svg { width: 26px; height: 26px; stroke-width: 3; display: block; margin: 0 auto 2px; }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { ALLERGEN_LABELS, DIET_LABELS, dishBaseName, type Allergen } from '@twiggy/shared';
 import { DishCard, DishImage } from '../components/DishCard';
+import { Mark } from '../components/Brand';
 import { Icon, type IconName } from '../components/Icon';
 import { OrderChip } from '../components/OrderChip';
 import { PreviewCard } from '../components/PreviewCard';
@@ -57,6 +58,22 @@ function suggestionsFor(user: User, lastDish: string | null): Array<{ icon: Icon
   out.push(user.allergens.length ? { icon: 'shield', text: `Something sweet, ${user.allergens.map((a) => ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a)[0]}-free` } : { icon: 'star', text: 'Something sweet' });
   out.push({ icon: 'spark', text: 'Healthy and quick, in 30 minutes' });
   return out.slice(0, 5);
+}
+
+/** Craving tiles: one per cuisine, each with a photo the user can actually eat (no meat for vegetarians). */
+function cravingsFor(user: User): Array<{ label: string; photo: string; ask: string }> {
+  const meat = user.diet === 'nonveg';
+  const all = [
+    { label: 'Biryani', photo: meat ? 'Hyderabadi Chicken Biryani' : 'Veg Dum Biryani', ask: 'Show me biryani' },
+    { label: 'South Indian', photo: 'Masala Dosa', ask: 'Show me South Indian food' },
+    { label: 'North Indian', photo: meat ? 'Butter Chicken' : 'Paneer Butter Masala', ask: 'Show me North Indian food' },
+    { label: 'Street food', photo: 'Pav Bhaji', ask: 'Show me street food' },
+    { label: 'Chinese', photo: 'Veg Hakka Noodles', ask: 'Show me Chinese food' },
+    { label: 'Healthy', photo: 'Quinoa Salad', ask: 'Something healthy' },
+    { label: 'Desserts', photo: 'Gulab Jamun', ask: 'Show me desserts' },
+    ...(meat ? [{ label: 'Seafood', photo: 'Prawn Curry', ask: 'Show me seafood' }] : [{ label: 'Thali', photo: 'Veg Thali', ask: 'Show me a veg thali' }]),
+  ];
+  return all;
 }
 
 /** Inline **bold** only; everything else stays plain text (never HTML). */
@@ -126,6 +143,7 @@ export function Genie() {
   const [busy, setBusy] = useState(false);
   const [lastDish, setLastDish] = useState<string | null>(null);
   const [popular, setPopular] = useState<Dish[]>([]);
+  const [nearby, setNearby] = useState<SearchResult['results']>([]);
   const [weather, setWeather] = useState<{ text: string; icon: IconName } | null>(null);
   const conv = useRef<string | undefined>(undefined);
   const log = useRef<HTMLDivElement>(null);
@@ -146,11 +164,12 @@ export function Genie() {
       const picks: Dish[] = [];
       for (const rest of r.results) for (const d of rest.top_dishes) {
         const base = dishBaseName(d.name);
-        if (seen.has(base) || picks.length >= 4) continue;
+        if (seen.has(base) || picks.length >= 8) continue;
         seen.add(base);
         picks.push({ ...d, restaurant_name: rest.name, restaurant_id: rest.id });
       }
       setPopular(picks);
+      setNearby(r.results.slice(0, 4));
     }).catch(() => undefined);
   }, []);
 
@@ -250,7 +269,7 @@ export function Genie() {
   const composer = (
     <form className={`composer2${started ? '' : ' big'}`} onSubmit={submit}>
       <label className="sr" htmlFor="ask">Message Genie</label>
-      <textarea id="ask" ref={box} rows={started ? 1 : 3} autoComplete="off" placeholder={started ? 'Reply to Genie…' : 'What are you in the mood for? e.g. “something spicy under ₹300, in 30 minutes”'} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} disabled={busy} />
+      <textarea id="ask" ref={box} rows={started ? 1 : 2} autoComplete="off" placeholder={started ? 'Reply to Genie…' : 'Ask Genie: “something spicy under ₹300, in 30 minutes”'} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} disabled={busy} />
       <div className="c2-row">
         {!started && user && (
           <span className="c2-hint"><Icon name="shield" />{DIET_LABELS[user.diet]}{user.allergens.length ? ` · no ${user.allergens.map((a) => ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a).join(', ')}` : ''}<span className="c2-more"> · checked on every order</span></span>
@@ -282,32 +301,81 @@ export function Genie() {
       <TopBar />
       <main className={`gstage${started ? ' started' : ''}`} aria-label="Chat with Genie">
         {!started ? (
-          <section className="landing">
-            <div className="land-mark" aria-hidden="true"><Icon name="spark" /></div>
-            <h1 className="land-hello">{greeting()}, {user?.name.split(' ')[0]}</h1>
-            <p className="land-sub">What would you like to eat today?</p>
-            {composer}
-            {voiceBar}
-            {user && (
-              <div className="land-sugg" aria-label="Suggestions">
-                {weather && <button className="sugg-chip weather" type="button" disabled={busy} onClick={() => void send(weather.text)}><Icon name={weather.icon} />{weather.text}</button>}
-                {suggestionsFor(user, lastDish).slice(0, weather ? 4 : 5).map((s) => (
-                  <button key={s.text} className="sugg-chip" type="button" disabled={busy} onClick={() => void send(s.text)}><Icon name={s.icon} />{s.text}</button>
-                ))}
+          <section className="landing home">
+            <header className="home-hero">
+              <div className="hh-main">
+              <p className="hh-where"><Icon name="pin" />Delivering to <b>{user?.area}, {user?.city}</b></p>
+              <h1 className="land-hello">{greeting()}, {user?.name.split(' ')[0]}. <em>What are you craving?</em></h1>
+              {composer}
+              {voiceBar}
+              {user && (
+                <div className="land-sugg" aria-label="Suggestions">
+                  {weather && <button className="sugg-chip weather" type="button" disabled={busy} onClick={() => void send(weather.text)}><Icon name={weather.icon} />{weather.text}</button>}
+                  {suggestionsFor(user, lastDish).slice(0, weather ? 2 : 3).map((s) => (
+                    <button key={s.text} className="sugg-chip" type="button" disabled={busy} onClick={() => void send(s.text)}><Icon name={s.icon} />{s.text}</button>
+                  ))}
+                </div>
+              )}
               </div>
+              {(() => {
+                const pick = popular.find((d) => dishBaseName(d.name) === lastDish) ?? popular[0];
+                if (!pick) return null;
+                const usual = dishBaseName(pick.name) === lastDish;
+                return (
+                  <button type="button" className="hh-photo" disabled={busy} onClick={() => void send(usual ? 'My usual, please' : `I'd like the ${pick.name} from ${pick.restaurant_name}`)}>
+                    <DishImage name={pick.name} src={pick.image_url} />
+                    <span className="hh-tag">
+                      <small>{usual ? 'Your usual' : 'Loved near you'}</small>
+                      <b>{dishBaseName(pick.name)}</b>
+                      <span>{pick.restaurant_name} · ₹{pick.price}</span>
+                    </span>
+                    <span className="hh-go">{usual ? 'Order again' : 'Order this'}<Icon name="send" /></span>
+                  </button>
+                );
+              })()}
+            </header>
+
+            {user && (
+              <section className="home-sec" aria-labelledby="h-crave">
+                <h2 id="h-crave">Pick a craving</h2>
+                <div className="crave-row">
+                  {cravingsFor(user).map((c) => (
+                    <button key={c.label} type="button" className="crave" disabled={busy} onClick={() => void send(c.ask)}>
+                      <span className="crave-img"><DishImage name={c.photo} /></span>
+                      <span>{c.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             )}
+
             {popular.length > 0 && (
-              <div className="land-pop">
-                <p className="land-pop-h">Popular near you in {user?.city}</p>
+              <section className="home-sec" aria-labelledby="h-pop">
+                <h2 id="h-pop">Popular near you</h2>
                 <div className="pop-row">
                   {popular.map((d) => (
                     <button key={d.id} type="button" className="pop-tile" disabled={busy} onClick={() => void send(`I'd like the ${d.name} from ${d.restaurant_name}`)}>
                       <DishImage name={d.name} src={d.image_url} />
-                      <span className="pop-txt"><b>{dishBaseName(d.name)}</b><span>{d.restaurant_name} · ₹{d.price}</span></span>
+                      <span className="pop-txt"><b>{dishBaseName(d.name)}</b><span>{d.restaurant_name}</span><span className="pop-meta"><i>₹{d.price}</i><span><Icon name="clock" />{d.eta_minutes} min</span></span></span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </section>
+            )}
+
+            {nearby.length > 0 && (
+              <section className="home-sec" aria-labelledby="h-near">
+                <div className="home-sec-head"><h2 id="h-near">Restaurants near you</h2><Link to="/restaurants" className="see-all">See all<Icon name="send" /></Link></div>
+                <div className="near-row">
+                  {nearby.map((r) => (
+                    <Link key={r.id} to={`/restaurants/${r.id}`} className="near-card">
+                      <span className="near-img"><DishImage name={r.top_dishes[0]?.name ?? r.name} src={r.cover_url} /><span className="near-eta"><Icon name="clock" />{r.eta_minutes} min</span></span>
+                      <span className="near-txt"><b>{r.name}</b><span className="rating"><Icon name="star" />{r.rating.toFixed(1)}</span></span>
+                      <span className="near-sub">{r.cuisine} · {r.matching_dish_count} dishes for you</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
             )}
             {cart && cart.item_count > 0 && <p className="land-cart">You have {cart.item_count} item{cart.item_count > 1 ? 's' : ''} in your cart. <button type="button" className="linkbtn" onClick={() => void review()}>Review order</button></p>}
           </section>
@@ -323,7 +391,7 @@ export function Genie() {
                   }
                   switch (it.kind) {
                     case 'user': return <div key={it.id} className="msg user enter"><p>{it.text}</p></div>;
-                    case 'bot': return <div key={it.id} className="msg bot enter"><span className="bot-av" aria-hidden="true"><Icon name="spark" /></span><p className="rich"><Rich text={it.text} />{it.streaming && <span className="caret" />}</p></div>;
+                    case 'bot': return <div key={it.id} className="msg bot enter"><span className="bot-av" aria-hidden="true"><Mark size={20} /></span><p className="rich"><Rich text={it.text} />{it.streaming && <span className="caret" />}</p></div>;
                     case 'preview': return <PreviewCard key={it.id} preview={it.preview} closed={it.closed} onPlaced={placed} onRefresh={() => void review()} />;
                     case 'order': return <OrderChip key={it.id} initial={it.order} onStatus={onStatus} />;
                     case 'status': {

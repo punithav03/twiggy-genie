@@ -29,7 +29,7 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Order status simulator | ✅ |
 | MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
-| Genie web app: chat-first home (greeting, large message box, suggestions from your diet, time of day and past orders, popular dishes), chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
+| Genie web app: a food-app home with Genie one tap away (delivery location, an *Ask Genie* box with a mic, "your usual" on a photo card, craving tiles and popular dishes that each start a chat, restaurants near you), then streaming chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
 | Cart side panel on every page: closed at first, pops open when something is added, toggle and close (×, Esc, tap outside on phone) | ✅ |
 | Restaurants and menus with dish photos, one-tap Add, sorting and filters | ✅ |
 | Live tracking: status with a countdown ring, route bar, timeline with real times; side panel, full page and phone; live status pill; "where is my order?" in chat | ✅ |
@@ -221,4 +221,5 @@ Full report: [`evals/results/latest.md`](evals/results/latest.md). Earlier runs 
 ## Credits
 
 - **Dish photos:** 46 photos from [Wikimedia Commons](https://commons.wikimedia.org), each under CC0, public domain, CC BY or CC BY-SA. Author and license per photo: [`apps/web/public/dishes/CREDITS.md`](apps/web/public/dishes/CREDITS.md). Photos show the dish type, not a specific restaurant's plate.
-- **Fonts:** Nunito and Nunito Sans (SIL Open Font License).
+- **Fonts:** Fraunces and Instrument Sans (SIL Open Font License), served from the app itself.
+- **Logo:** the bowl-and-wisp mark was drawn for this project (`apps/web/src/components/Brand.tsx`).

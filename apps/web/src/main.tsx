@@ -11,6 +11,7 @@ import './styles/mobile.css';
 import './styles/login.css';
 import './styles/steps.css';
 import './styles/journey.css';
+import './styles/theme.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
