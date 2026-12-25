@@ -6,6 +6,7 @@ import { onOrderChange } from '../commerce/order-events';
 import { cityWeather } from '../commerce/weather';
 import { getMenu, searchRestaurants } from '../commerce/search';
 import { shopperFromUser } from '../commerce/shopper';
+import { env } from '../config/env';
 
 export const commerceRouter = Router();
 commerceRouter.use(requireUser);
@@ -78,15 +79,21 @@ async function streamOrder(req: Request, res: Response, which: { order_id?: stri
   const send = (view: Awaited<ReturnType<typeof trackOrder>>) => { res.write(`event: order\ndata: ${JSON.stringify(view)}\n\n`); };
   send(first);
   let busy = false;
+  let again = false;
   const refresh = async () => {
-    if (busy || res.writableEnded) return;
+    if (res.writableEnded) return;
+    // A change that lands while a refresh is running must not be lost: run once more after it.
+    if (busy) { again = true; return; }
     busy = true;
-    try { send(await trackOrder(s, which)); } catch { /* order gone: keep the stream quiet */ } finally { busy = false; }
+    try {
+      do { again = false; send(await trackOrder(s, which)); } while (again && !res.writableEnded);
+    } catch { /* order gone: keep the stream quiet */ } finally { busy = false; }
   };
   const off = onOrderChange((c) => {
     if (c.userId === s.userId && (!which.order_id || c.orderId === which.order_id)) void refresh();
   });
-  const tick = setInterval(() => void refresh(), 15_000);
+  // The countdown: about one push per displayed minute (6 s at 10x speed), never slower than 15 s.
+  const tick = setInterval(() => void refresh(), Math.min(15_000, Math.max(3_000, Math.round(60_000 / env.SIMULATOR_SPEED))));
   req.on('close', () => { off(); clearInterval(tick); });
 }
 

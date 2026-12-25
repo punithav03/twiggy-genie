@@ -137,25 +137,37 @@ export function useSpeak() {
   }, []);
   const setVoiceName = useCallback((n: string) => { setVoiceNameState(n); localStorage.setItem('twiggy.voice', n); }, []);
 
-  const stop = useCallback(() => { if (canSpeak()) speechSynthesis.cancel(); setSpeaking(false); }, []);
+  // How many sentences are still to be spoken. Speech is a queue: a new message waits its turn
+  // instead of cutting the one being read (an order update must not interrupt a reply).
+  const pending = useRef(0);
+  const stop = useCallback(() => { pending.current = 0; if (canSpeak()) speechSynthesis.cancel(); setSpeaking(false); }, []);
 
   const say = useCallback((text: string) => {
     if (!canSpeak() || !text.trim()) return;
-    speechSynthesis.cancel();
     const voice = voices.find((v) => v.name === voiceName) ?? voices[0];
-    // One utterance per sentence: speech starts at once and Chrome never cuts a long one short.
-    const sentences = text.match(/[^.!?]+[.!?]*/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
-    sentences.forEach((s, i) => {
-      const u = new SpeechSynthesisUtterance(s);
+    // One utterance per sentence: speech starts at once, pauses fall where a person would pause,
+    // and Chrome never cuts a long utterance short.
+    for (const sentence of sentencesOf(text)) {
+      const u = new SpeechSynthesisUtterance(sentence);
       if (voice) u.voice = voice;
       u.lang = voice?.lang ?? 'en-IN';
-      u.rate = 1;
+      u.rate = 0.98;
       u.pitch = 1;
-      if (i === 0) u.onstart = () => setSpeaking(true);
-      if (i === sentences.length - 1) { u.onend = () => setSpeaking(false); u.onerror = () => setSpeaking(false); }
+      const finished = () => { pending.current = Math.max(0, pending.current - 1); if (pending.current === 0) setSpeaking(false); };
+      u.onend = finished;
+      u.onerror = finished;
+      pending.current++;
       speechSynthesis.speak(u);
-    });
+    }
+    setSpeaking(true);
   }, [voices, voiceName]);
+
+  // Chrome can stall a long queue of speech; a gentle resume keeps it talking to the end.
+  useEffect(() => {
+    if (!speaking || !canSpeak()) return undefined;
+    const t = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) speechSynthesis.resume(); }, 8000);
+    return () => clearInterval(t);
+  }, [speaking]);
 
   useEffect(() => () => { if (canSpeak()) speechSynthesis.cancel(); }, []);
   return { on, setOn, say, stop, speaking, voices, voiceName: voices.find((v) => v.name === voiceName)?.name ?? voices[0]?.name ?? '', setVoiceName, supported: canSpeak() };
@@ -165,51 +177,64 @@ export function useSpeak() {
 
 const HINGLISH = /\b(?:hai|hain|kya|aap|aapka|aapke|kar|karo|doon|karun|karoon|chahiye|kaunsa|konsa|mein|ke|ka|ki|se|nahi|ho gaya|lijiye|dijiye)\b/gi;
 
-/** For the ear: no markdown, no emoji, rupees and minutes said in words. */
+/**
+ * Splits text into sentences at real sentence ends only: not at the dot in "4.5" or "Rs. 300",
+ * and not inside a name like "Dosa Co. 25".
+ */
+export function sentencesOf(text: string): string[] {
+  const out: string[] = [];
+  let buf = '';
+  const parts = text.split(/(?<=[.!?])\s+/);
+  for (const part of parts) {
+    buf = buf ? `${buf} ${part}` : part;
+    const endsSentence = /[.!?]["”')\]]*$/.test(buf) && !/\b(?:Rs|No|Co|St|Dr|Mr|Mrs|Ms|approx|min|vs)\.$/i.test(buf);
+    if (endsSentence) { out.push(buf.trim()); buf = ''; }
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out.filter((x) => /[A-Za-z0-9]/.test(x));
+}
+
+/** For the ear: no markdown, no emoji; prices, times and lists said the way a person would say them. */
 export function forSpeech(text: string): string {
   return text
     .replace(/\*\*/g, '')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
-    .replace(/^\s*(?:\d+[.)]|[-•*])\s+/gm, '')
+    // each list item becomes its own sentence
+    .replace(/^\s*(?:\d+[.)]|[-•*])\s+(.*?)[.;,]?\s*$/gm, '$1.')
     .replace(/(\d+)\s*[×x]\s+(?=[A-Za-z])/g, '$1 ') // "2 × Dosa" is "2 Dosa", not "2 times"
     .replace(/₹\s?(\d[\d,]*\d|\d)/g, (_m, n: string) => `${n.replace(/,/g, '')} rupees`)
-    .replace(/\s*\(([A-Za-z][^()]{0,20})\)/g, ' $1') // "Biryani (Regular)" is said "Biryani Regular"
     .replace(/~\s?(\d+)/g, 'about $1')
     .replace(/\b(\d+)\s?mins?\b/gi, '$1 minutes')
+    .replace(/\b1 minutes\b/g, '1 minute')
     .replace(/\bETA\b/g, 'arrival')
-    .replace(/\s*\n+\s*/g, '. ')
+    .replace(/(\d)\/5\b/g, '$1 out of 5')
+    // brackets are read as a short aside: "Biryani (Regular)" → "Biryani Regular"; "(286 rupees, 36 minutes)" → ", 286 rupees, 36 minutes"
+    .replace(/\s*\(([A-Za-z][^()\d]{0,20})\)/g, ' $1')
+    .replace(/\s*\(([^()]*)\)/g, ', $1')
+    .replace(/\s*[·•|]\s*/g, ', ')
     .replace(/\s*[–—]\s*/g, ', ')
-    .replace(/\.\s*\./g, '.')
+    .replace(/\s*:\s*\n+/g, '. ')
+    .replace(/\s*\n+\s*/g, ' ')
+    .replace(/,\s*([.?!])/g, '$1')
+    .replace(/([.?!])\s*\./g, '$1')
+    .replace(/\s+([,.?!])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
 /**
- * The spoken version of a reply: one or two short sentences, not the whole message. With dish
- * cards it names up to three with prices and asks which; otherwise the first sentences, plus the
- * closing question if there is one.
+ * What Genie says aloud: the whole reply, cleaned for the ear, so nothing is skipped. Only a very
+ * long reply is shortened, and then at a sentence end with its closing question kept.
  */
-export function spokenSummary(reply: string, dishes: Array<{ name: string; price: number }> = []): string {
-  const clean = forSpeech(reply);
-  const hinglish = (reply.match(HINGLISH)?.length ?? 0) >= 2;
-  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
-  // The closing question alone, without list details that ran into it ("… 49 minutes) Kaunsa chahiye?").
-  const tail = /([^.!?()\d:;]+\?)\s*$/.exec(clean.replace(/\([^()]*\)/g, ''))?.[1]?.trim();
-  // A real question has a few words and isn't the end of a list ("… 272 rupees?").
-  const asked = tail?.replace(/^.*\b(?:rupees|minutes)\b[\s,.-]*/i, '').trim();
-  const question = asked && asked.split(/\s+/).length >= 3 && !/^(?:and|or|aur|ya)\b/i.test(asked) ? asked : undefined;
-  if (dishes.length) {
-    // Same dish at two places is said once.
-    const top = [...new Set(dishes.map((d) => `${d.name.replace(/\s*\(.*?\)\s*/g, ' ').trim()}, ${d.price} rupees`))].slice(0, 3);
-    const list = top.length > 1 ? `${top.slice(0, -1).join('; ')}; ${hinglish ? 'aur' : 'and'} ${top.at(-1)}` : top[0]!;
-    const intro = hinglish ? `${top.length} options mile: ` : `I found ${top.length === 1 ? 'this' : top.length + ' options'}: `;
-    return `${intro}${list}. ${question ?? (hinglish ? 'Kaunsa chahiye?' : 'Which one would you like?')}`;
-  }
+export function spokenReply(reply: string): string {
+  const sentences = sentencesOf(forSpeech(reply));
+  const MAX = 900;
   let out = '';
   for (const s of sentences) {
-    if ((out + ' ' + s).length > 190 && out) break;
-    out = `${out} ${s}`.trim();
+    if (out && (out + ' ' + s).length > MAX) break;
+    out = out ? `${out} ${s}` : s;
   }
-  if (question && !out.includes(question)) out = `${out} ${question}`.trim();
+  const last = sentences.at(-1);
+  if (last && last.endsWith('?') && !out.endsWith(last)) out = `${out} ${last}`;
   return out;
 }

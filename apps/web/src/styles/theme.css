@@ -236,3 +236,126 @@ body.ask-docked .ask-pill { box-shadow: 0 2px 10px rgba(70, 38, 18, .06); }
 @media (max-width: 760px) {
   .vr-menu, .voicebar.big .vr-menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(var(--tabbar-h, 64px) + 12px + env(safe-area-inset-bottom)); width: auto; max-height: min(320px, 55dvh); z-index: 120; box-shadow: 0 -6px 40px rgba(43, 24, 16, .28); }
 }
+
+/* ---------------------------------------------------------------- order tracking: a calm, light header; the motion does the work */
+.jn-top { position: relative; overflow: hidden; isolation: isolate; align-items: center; padding: 20px 20px 20px 22px; border-radius: 20px; background: linear-gradient(135deg, #FFF3E9 0%, #FFE6D6 100%); color: var(--ink); transition: background .5s; }
+.s-delivered .jn-top { background: linear-gradient(135deg, #EAF8F1 0%, #D4F1E3 100%); }
+.s-cancelled .jn-top { background: var(--surface-2); }
+/* two soft lights drift slowly behind the words while the order is live */
+.jn-glow { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.jn-glow i { position: absolute; width: 240px; height: 240px; border-radius: 50%; filter: blur(34px); opacity: .55; }
+.jn-glow i:first-child { right: -60px; top: -110px; background: #FFC2A0; animation: jn-drift-a 11s ease-in-out infinite alternate; }
+.jn-glow i:last-child { left: -90px; bottom: -150px; background: #FFE0A8; animation: jn-drift-b 14s ease-in-out infinite alternate; }
+@keyframes jn-drift-a { to { transform: translate(-70px, 50px) scale(1.15); } }
+@keyframes jn-drift-b { to { transform: translate(90px, -40px) scale(1.1); } }
+.jn-kicker { color: var(--muted); }
+.jn-live { background: var(--brand); color: #fff; }
+.jn-live i { background: #fff; }
+.jn-top h2 { color: var(--ink); font: 600 clamp(26px, 3.2vw, 34px)/1.08 var(--display); letter-spacing: -.02em; margin: 8px 0 3px; }
+.jn-sub { color: var(--hero-muted); }
+.jn-eta { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.500px; color: var(--muted); }
+.jn-eta svg { width: 13px; height: 13px; flex: none; }
+.jn-eta b { color: var(--ink); }
+.jn-ring { width: 104px; height: 104px; filter: drop-shadow(0 6px 14px rgba(240, 84, 30, .16)); }
+.s-delivered .jn-ring { filter: drop-shadow(0 6px 14px rgba(24, 160, 110, .18)); }
+.jn-ring circle { stroke-width: 7.500; }
+.jn-ring .bg { stroke: #fff; fill: rgba(255, 255, 255, .7); }
+.jn-ring .fg { stroke: var(--brand); }
+.jn-ring.done .fg { stroke: var(--ok); }
+.jn-ring-in b { color: var(--ink); font: 600 32px var(--display); }
+.jn-ring-in i { color: var(--muted); }
+.jn-ring-in svg { color: var(--ok); }
+/* route and timeline: orange marks where the order is now */
+.jn-track { height: 5px; background: repeating-linear-gradient(90deg, var(--line) 0 9px, transparent 9px 15px); }
+.jn-fill { background: var(--brand); }
+.jn-mover { background: var(--brand); color: #fff; box-shadow: 0 0 0 5px rgba(240, 84, 30, .16), 0 6px 14px rgba(240, 84, 30, .35); }
+.jn-pin.store { background: var(--tint); color: var(--brand-deep); }
+li.now .jt-dot { background: var(--brand); color: #fff; box-shadow: 0 0 0 5px rgba(240, 84, 30, .16); }
+li.now .jt-text b { color: var(--brand-deep); }
+li.done .jt-dot { background: var(--ink); color: #fff; }
+.s-delivered li.done .jt-dot { background: var(--ok); }
+.jn-timeline time { font-variant-numeric: tabular-nums; }
+/* order updates in the chat: our own icons, not emoji */
+.msg.status-msg .bot-av { background: var(--tint); color: var(--brand-deep); box-shadow: none; }
+.msg.status-msg .bot-av svg { width: 17px; height: 17px; }
+.msg.status-msg > p { background: var(--surface); border-color: var(--line); }
+.msg.status-msg.s-delivered .bot-av { background: var(--ok-soft); color: var(--ok-ink); }
+.msg.status-msg.s-delivered > p { border-color: #BFE6D2; background: #F3FBF7; }
+.msg.status-msg.s-cancelled .bot-av { background: var(--surface-2); color: var(--muted); }
+@media (max-width: 760px) { .jn-top { padding: 16px; } .jn-ring { width: 88px; height: 88px; } .jn-ring-in b { font-size: 27px; } }
+
+/* ---------------------------------------------------------------- order tracking in motion
+   Everything glides: --glide is how long the server takes to send the next update, so the ring,
+   the route and the rider move continuously instead of stepping. */
+.jn-ring .fg { transition: stroke-dashoffset var(--glide, .9s) linear, stroke .4s; }
+.jn-fill { transition: width var(--glide, .9s) linear, background .4s; }
+.jn-mover { transition: left var(--glide, .9s) linear; }
+
+/* status changes: the words slide over, the minutes tick like a counter */
+.jn-swap { display: inline-block; animation: jn-swap .5s cubic-bezier(.2, .8, .2, 1) both; }
+.jn-swap.late { animation-delay: .08s; }
+@keyframes jn-swap { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } }
+.jn-tick { display: inline-block; animation: jn-tick .38s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes jn-tick { from { opacity: 0; transform: translateY(-9px); } }
+.s-placed .jn-ring, .s-accepted .jn-ring { animation: jn-wait 2.2s ease-in-out infinite; }
+@keyframes jn-wait { 50% { transform: scale(1.035); } }
+
+/* cooking: steam rises from the kitchen marker on the route */
+.s-preparing .jn-mover::before, .s-preparing .jn-mover::after { content: ""; position: absolute; bottom: 100%; left: 50%; width: 5px; height: 14px; margin-left: -7px; border-radius: 4px; background: linear-gradient(0deg, rgba(240, 84, 30, .55), rgba(240, 84, 30, 0)); animation: jn-puff 1.6s ease-out infinite; }
+.s-preparing .jn-mover::after { margin-left: 3px; animation-delay: .8s; }
+@keyframes jn-puff { 0% { transform: translateY(4px) scaleY(.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-12px) scaleY(1.2); opacity: 0; } }
+
+/* on the way: the road moves under the scooter */
+.s-out_for_delivery .jn-track { animation: jn-road .7s linear infinite; }
+@keyframes jn-road { to { background-position: -15px 0; } }
+.jn-mover.riding { animation: jn-ride .45s ease-in-out infinite alternate; }
+@keyframes jn-ride { from { transform: translateY(-50%) rotate(-2deg); } to { transform: translateY(calc(-50% - 2px)) rotate(2deg); } }
+.jn-mover.riding::before { content: ""; position: absolute; right: 100%; top: 50%; width: 22px; height: 2px; margin-right: 4px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--brand)); opacity: .7; animation: jn-streak .5s ease-out infinite; }
+@keyframes jn-streak { from { transform: scaleX(.3); transform-origin: right; opacity: .8; } to { transform: scaleX(1); transform-origin: right; opacity: 0; } }
+
+/* timeline: the line fills as the current step progresses; ticks pop in */
+.jn-timeline li.done:not(:last-child)::after { background: var(--ink); }
+.jn-timeline li.now:not(:last-child)::before { content: ""; position: absolute; z-index: 1; left: 16px; top: 34px; width: 2px; border-radius: 1px; background: var(--brand); height: calc((100% - 36px) * var(--p, 0)); transition: height var(--glide, .9s) linear; }
+li.done .jt-dot { animation: jn-pop .4s cubic-bezier(.2, .9, .3, 1.4) both; }
+@keyframes jn-pop { from { transform: scale(.6); } }
+li.now .jt-dot { animation: jt-now 1.8s ease-in-out infinite; }
+@keyframes jt-now { 0%, 100% { box-shadow: 0 0 0 4px rgba(240, 84, 30, .18); } 50% { box-shadow: 0 0 0 9px rgba(240, 84, 30, .05); } }
+li.now .jt-text b { animation: jn-swap .45s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* delivered: the hero turns green and a little confetti falls, once */
+.s-delivered .jn-ring-in svg { animation: jn-pop .5s cubic-bezier(.2, .9, .3, 1.5) both; }
+.jn-confetti { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.jn-confetti i { position: absolute; top: -12px; left: calc(6% + var(--i) * 5.8%); width: 7px; height: 11px; border-radius: 2px; background: var(--brand); opacity: 0; animation: jn-fall 1.9s cubic-bezier(.3, .6, .5, 1) both; animation-delay: calc(var(--i) * 45ms); }
+.jn-confetti i:nth-child(3n) { background: #FFD166; width: 6px; height: 6px; border-radius: 50%; }
+.jn-confetti i:nth-child(3n+1) { background: #fff; }
+.jn-confetti i:nth-child(4n) { background: #7CE0B0; }
+@keyframes jn-fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(210px) rotate(calc(260deg + var(--i) * 40deg)) translateX(calc((var(--i) - 8) * 3px)); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .jn-glow i, .jn-swap, .jn-tick, .s-placed .jn-ring, .s-accepted .jn-ring, .s-preparing .jn-mover::before, .s-preparing .jn-mover::after, .s-out_for_delivery .jn-track, .jn-mover.riding, .jn-mover.riding::before, li.done .jt-dot, li.now .jt-dot, li.now .jt-text b, .s-delivered .jn-ring-in svg { animation: none; }
+  .jn-confetti { display: none; }
+  .jn-ring .fg, .jn-fill, .jn-mover, .jn-timeline li.now:not(:last-child)::before { transition: none; }
+}
+
+/* ---------------------------------------------------------------- the order preview and the moment of ordering */
+.preview { width: min(440px, 100%); padding: 18px; border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--card-shadow); display: grid; gap: 10px; transition: border-color .3s, box-shadow .3s; }
+.preview.placed { opacity: 1; border-color: #BFE6D2; box-shadow: none; }
+.pv-head { font: 600 15px var(--body); }
+.pv-timer { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+.preview.placed .pv-timer { background: var(--ok-soft); color: var(--ok-ink); font-weight: 700; }
+.pv-row { font-size: 14.500px; gap: 10px; }
+.pv-row > span:last-child { font-weight: 600; }
+.pv-total { font-size: 18px; padding-top: 12px; }
+.pv-total b { font: 600 22px var(--display); }
+.pv-actions .pv-place { flex: 1; min-height: 52px; font-size: 16px; justify-content: center; gap: 10px; transition: background .3s, transform .18s var(--ease), box-shadow .18s; }
+.pv-amt { padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, .22); font-weight: 700; font-size: 14.500px; }
+.pv-place.placing { background: var(--brand-deep); color: #fff; opacity: 1; }
+.pv-place.placed { background: var(--ok); color: #fff; opacity: 1; }
+.pv-done { display: inline-flex; align-items: center; gap: 8px; animation: jn-swap .4s cubic-bezier(.2, .8, .2, 1) both; }
+.pv-done svg { width: 19px; height: 19px; stroke-width: 3; animation: jn-pop .5s cubic-bezier(.2, .9, .3, 1.6) both; }
+/* the order card arrives right after */
+.order-chip.enter { animation: oc-in .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes oc-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .pv-done, .pv-done svg, .order-chip.enter { animation: none; } }
+.btn.primary.pv-place.placing:disabled { background: var(--brand-deep); color: #fff; opacity: 1; }
+.btn.primary.pv-place.placed:disabled { background: var(--ok); color: #fff; opacity: 1; }

@@ -46,6 +46,19 @@ export function subscribe(streamPath: string, pollPath: string, onOrder: (o: Ord
   };
 }
 
+let speedOnce: Promise<number> | undefined;
+/** How much faster than real life the demo's order simulator runs (1 = real time). */
+export function useDemoSpeed(): number {
+  const [speed, setSpeed] = useState(1);
+  useEffect(() => {
+    speedOnce ??= api<{ simulator_speed?: number }>('/meta').then((m) => m.simulator_speed ?? 1).catch(() => 1);
+    let on = true;
+    void speedOnce.then((s) => { if (on) setSpeed(s); });
+    return () => { on = false; };
+  }, []);
+  return speed;
+}
+
 /** One order, kept live until it is delivered or cancelled. */
 export function useLiveOrder(initial: Order): Order {
   const [order, setOrder] = useState(initial);

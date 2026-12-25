@@ -16,7 +16,7 @@ import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
 import { streamChat } from '../lib/chat';
 import { useTracker } from '../lib/tracker';
-import { spokenSummary, useListen, useSpeak } from '../lib/voice';
+import { spokenReply, useListen, useSpeak } from '../lib/voice';
 import { SpeakingPill, VoiceReplies, VoiceSheet } from '../components/Voice';
 import type { Dish, Order, Preview, SearchResult, User } from '../lib/types';
 
@@ -101,15 +101,15 @@ function Rich({ text }: { text: string }) {
 }
 
 /** What Genie says in the chat when the server pushes a new order status (G3). */
-function statusLine(o: Order): { icon: string; text: string } {
+function statusLine(o: Order): { icon: IconName; text: string } {
   const eta = o.minutes_remaining > 0 ? ` About ${o.minutes_remaining} min to go.` : '';
   switch (o.status) {
-    case 'ACCEPTED': return { icon: '✅', text: `${o.restaurant.name} accepted your order.${eta}` };
-    case 'PREPARING': return { icon: '👨‍🍳', text: `Your food is being prepared.${eta}` };
-    case 'OUT_FOR_DELIVERY': return { icon: '🛵', text: `Your order is on the way!${eta}` };
-    case 'DELIVERED': return { icon: '🎉', text: 'Delivered. Enjoy your meal!' };
-    case 'CANCELLED': return { icon: '✖', text: 'Your order was cancelled. Nothing was charged.' };
-    default: return { icon: '🧾', text: `Order placed with ${o.restaurant.name}.${eta}` };
+    case 'ACCEPTED': return { icon: 'store', text: `${o.restaurant.name} accepted your order.${eta}` };
+    case 'PREPARING': return { icon: 'chef', text: `Your food is being prepared.${eta}` };
+    case 'OUT_FOR_DELIVERY': return { icon: 'scooter', text: `Your order is on the way.${eta}` };
+    case 'DELIVERED': return { icon: 'check', text: 'Delivered. Enjoy your meal.' };
+    case 'CANCELLED': return { icon: 'close', text: 'Your order was cancelled. Nothing was charged.' };
+    default: return { icon: 'receipt', text: `Order placed with ${o.restaurant.name}.${eta}` };
   }
 }
 
@@ -221,6 +221,7 @@ export function Genie() {
   const send = useCallback(async (text: string) => {
     const message = text.trim();
     if (!message || busy) return;
+    speak.stop(); // a new message from you is the one thing that interrupts Genie
     const first = { id: nextId(), kind: 'user' as const, text: message };
     transition(() => { setInput(''); setBusy(true); setItems((xs) => [...xs, first]); });
     let botId: string | null = null;
@@ -252,7 +253,7 @@ export function Genie() {
       setBusy(false);
       void refresh();
       // Speech out, short: when voice replies are on, or the question was spoken.
-      if (reply && (speak.on || voiceTurn.current)) speak.say(spokenSummary(reply, shownDishes));
+      if (reply && (speak.on || voiceTurn.current)) speak.say(spokenReply(reply));
       voiceTurn.current = false;
     }
   }, [busy, refresh, notify, speak]);
@@ -283,7 +284,7 @@ export function Genie() {
   speakRef.current = speak;
   const onStatus = useCallback((order: Order) => {
     setItems((xs) => [...xs, { id: nextId(), kind: 'status', order }]);
-    if (speakRef.current.on) speakRef.current.say(spokenSummary(statusLine(order).text));
+    if (speakRef.current.on) speakRef.current.say(spokenReply(statusLine(order).text)); // queued: never cuts a reply being read
   }, []);
 
   const placed = useCallback((order: Order) => {
@@ -437,7 +438,7 @@ export function Genie() {
                     case 'order': return <OrderChip key={it.id} initial={it.order} onStatus={onStatus} />;
                     case 'status': {
                       const line = statusLine(it.order);
-                      return <div key={it.id} className="msg bot status-msg enter" role="status"><span className="bot-av" aria-hidden="true">{line.icon}</span><p><b>{line.text}</b><button type="button" className="linkbtn" onClick={() => open(it.order)}>Track</button></p></div>;
+                      return <div key={it.id} className={`msg bot status-msg s-${it.order.status.toLowerCase()} enter`} role="status"><span className="bot-av" aria-hidden="true"><Icon name={line.icon} /></span><p><b>{line.text}</b><button type="button" className="linkbtn" onClick={() => open(it.order)}>Track</button></p></div>;
                     }
                     case 'dishes': return <div key={it.id} className="dish-row enter" aria-label="Suggested dishes">{it.dishes.map((d) => <DishCard key={d.id} dish={d} />)}</div>;
                     default: return <div key={it.id} className="notice enter" role="alert">{it.text}</div>;

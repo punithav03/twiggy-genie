@@ -3,6 +3,7 @@ import { HIGH_VALUE_THRESHOLD } from '@twiggy/shared';
 import { api, ApiError, errorMessage } from '../lib/api';
 import type { Order, Preview } from '../lib/types';
 import { DishImage } from './DishCard';
+import { Icon } from './Icon';
 
 /** The order preview. Placing needs the confirmation id; above ₹2,000 it asks twice (PRD 6.6, 6.7). */
 export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void; /** An order was placed after this preview (e.g. by saying yes in chat). */ closed?: boolean }) {
@@ -49,8 +50,10 @@ export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { 
         {expired || error?.code === 'CART_CHANGED' || error?.code === 'CONFIRMATION_EXPIRED' ? (
           <button className="btn primary" type="button" onClick={onRefresh}>Refresh preview</button>
         ) : (
-          <button className="btn primary" type="button" disabled={state !== 'idle'} onClick={place}>
-            {state === 'placing' ? <><span className="spinner light" aria-hidden="true" />Placing</> : state === 'placed' ? 'Placed' : armed ? 'Yes, place it' : 'Place order'}
+          <button className={`btn primary pv-place ${state}`} type="button" disabled={state !== 'idle'} onClick={place}>
+            {state === 'placing' ? <><span className="spinner light" aria-hidden="true" />Placing your order…</>
+              : state === 'placed' ? <span className="pv-done"><Icon name="check" />Order placed</span>
+                : armed ? 'Yes, place it' : <>Place order<span className="pv-amt">₹{preview.total}</span></>}
           </button>
         )}
       </div>

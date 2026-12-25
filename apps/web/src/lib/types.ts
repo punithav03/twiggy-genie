@@ -124,4 +124,5 @@ export interface Meta {
   cities: Array<{ name: string; areas: string[] }>;
   diets: Array<{ value: Diet; label: string }>;
   allergens: Array<{ value: string; label: string }>;
+  simulator_speed?: number;
 }

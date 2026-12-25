@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { dishImagePath } from '@twiggy/shared';
 import { api, errorMessage } from '../lib/api';
-import { subscribe } from '../lib/live';
+import { subscribe, useDemoSpeed } from '../lib/live';
 import type { Order } from '../lib/types';
 import { Icon, type IconName } from './Icon';
 
@@ -50,7 +50,7 @@ function EtaRing({ order }: { order: Order }) {
         <circle className="fg" cx="40" cy="40" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - p)} />
       </svg>
       <span className="jn-ring-in">
-        {done ? <Icon name="check" /> : cancelled ? <Icon name="close" /> : <><b>{order.minutes_remaining}</b><i>min</i></>}
+        {done ? <Icon name="check" /> : cancelled ? <Icon name="close" /> : <><b key={order.minutes_remaining} className="jn-tick">{order.minutes_remaining}</b><i>min</i></>}
       </span>
     </div>
   );
@@ -61,6 +61,7 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
   const [order, setOrder] = useState(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const speed = useDemoSpeed();
   const final = order.status === 'DELIVERED' || order.status === 'CANCELLED';
 
   useEffect(() => { setOrder(initial); }, [initial.order_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,6 +78,16 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
     try { setOrder(await api<Order>(`/orders/${order.order_id}/cancel`, { method: 'POST' })); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
+  // Confetti once, at the moment this order is delivered while you watch (not when reopening an old order).
+  const before = useRef(order.status);
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (before.current !== 'DELIVERED' && order.status === 'DELIVERED') setCelebrate(true);
+    before.current = order.status;
+  }, [order.status]);
+  // Progress glides for as long as the server takes to send the next update, so motion never steps.
+  const glide = Math.min(15_000, Math.max(3_000, Math.round(60_000 / speed))) + 400;
+
   const [title, sub] = headline(order);
   const current = INDEX[order.status];
   const at = (s: Status) => order.timeline.find((t) => t.status === s)?.at;
@@ -84,13 +95,19 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
   const cancelled = order.status === 'CANCELLED';
 
   return (
-    <section className={`journey2 s-${order.status.toLowerCase()}`} aria-label={`Order ${order.order_id}`}>
+    <section className={`journey2 s-${order.status.toLowerCase()}`} aria-label={`Order ${order.order_id}`} style={{ '--glide': `${glide}ms` } as CSSProperties}>
       <header className="jn-top">
+        {!final && <span className="jn-glow" aria-hidden="true"><i /><i /></span>}
+        {celebrate && <span className="jn-confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</span>}
         <div className="jn-top-text">
           <p className="jn-kicker">{!final && <span className="jn-live"><i />Live</span>}Order {order.order_id}</p>
-          <h2 aria-live="polite">{title}</h2>
-          <p className="jn-sub">{sub}</p>
-          {!final && <p className="jn-eta">Arriving by <b>{time(new Date(Date.now() + order.minutes_remaining * 60_000).toISOString())}</b></p>}
+          <h2 aria-live="polite"><span key={title} className="jn-swap">{title}</span></h2>
+          <p className="jn-sub"><span key={sub} className="jn-swap late">{sub}</span></p>
+          {/* A real clock time only when the simulator runs in real time; otherwise say plainly that it runs fast. */}
+          {!final && (speed === 1
+            ? <p className="jn-eta">Arriving by <b>{time(new Date(Date.now() + order.minutes_remaining * 60_000).toISOString())}</b></p>
+            : <p className="jn-eta"><Icon name="clock" />Demo runs {speed}× faster: a minute passes every {Math.round(60 / speed)} seconds</p>)}
+          {order.status === 'DELIVERED' && <p className="jn-eta">Delivered at <b>{time(order.timeline.find((t) => t.status === 'DELIVERED')?.at)}</b></p>}
         </div>
         <EtaRing order={order} />
       </header>
@@ -112,7 +129,7 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
           {STAGES.map((s, i) => {
             const state = i < current || order.status === 'DELIVERED' ? 'done' : i === current ? 'now' : 'next';
             return (
-              <li key={s.status} className={state}>
+              <li key={s.status} className={state} style={state === 'now' ? ({ '--p': Math.min(1, Math.max(0, order.stage_progress)) } as CSSProperties) : undefined}>
                 <span className="jt-dot"><Icon name={state === 'done' ? 'check' : s.icon} /></span>
                 <div className="jt-text">
                   <b>{s.label}</b>

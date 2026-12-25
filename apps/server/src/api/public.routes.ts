@@ -1,3 +1,4 @@
+import { env } from '../config/env';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { ALLERGENS, ALLERGEN_LABELS, AREAS, CITIES, DIETS, DIET_LABELS } from '@twiggy/shared';
@@ -14,6 +15,8 @@ publicRouter.get('/meta', (_req, res) => {
     cities: CITIES.map((c) => ({ name: c, areas: AREAS[c].map((a) => a.name) })),
     diets: DIETS.map((d) => ({ value: d, label: DIET_LABELS[d] })),
     allergens: ALLERGENS.map((a) => ({ value: a, label: ALLERGEN_LABELS[a] })),
+    // How much faster than real life the order simulator runs, so the app can say so honestly.
+    simulator_speed: env.SIMULATOR_SPEED,
   });
 });
 
