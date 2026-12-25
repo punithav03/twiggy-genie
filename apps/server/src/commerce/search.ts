@@ -45,7 +45,7 @@ type DishFilters = Pick<z.output<typeof SearchInput>, keyof typeof DishFilterFie
 
 // ------------------------------------------------------------------ views
 
-/** Absolute photo URL, so MCP clients (Claude, ChatGPT) can show it too. */
+/** Absolute photo URL, so MCP clients (Claude, Cursor) can show it too. */
 export const imageUrl = (dishName: string) => new URL(dishImagePath(dishName), env.APP_URL).toString();
 
 export interface DishView {

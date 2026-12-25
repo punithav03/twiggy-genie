@@ -60,7 +60,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refresh().catch(() => undefined);
-    // An AI assistant (Claude, ChatGPT) may change the cart over MCP: refresh when the tab regains focus.
+    // An AI assistant (Claude, Cursor) may change the cart over MCP: refresh when the tab regains focus.
     const onFocus = () => refresh().catch(() => undefined);
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);

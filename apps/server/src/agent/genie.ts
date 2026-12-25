@@ -13,7 +13,7 @@ import { isAffirmative, isHinglish, mergeLimits, parseLimits, pickFromShown, req
 import { systemPrompt } from './prompt';
 
 /**
- * Genie: Twiggy's own agent. It uses exactly the MCP tools that Claude or ChatGPT
+ * Genie: Twiggy's own agent. It uses exactly the MCP tools that Claude or Cursor
  * get (an in-process MCP client talking to our MCP server), plus code-level rules:
  *  - limits the user states are forced into every cart/preview call;
  *  - place_order only runs after the user's clear "yes" to the latest preview,

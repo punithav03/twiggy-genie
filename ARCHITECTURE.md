@@ -227,6 +227,6 @@ Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end
 - **Voice.** In the browser: `SpeechRecognition` (`en-IN`, which also handles Hinglish) runs while the listening sheet shows the words live, and sends when you stop. `speechSynthesis` speaks a short summary, not the whole reply: up to three dishes with prices and the closing question, written in code from the reply and its dish cards (`spokenSummary`), sentence by sentence so speech starts at once. The voice is chosen by rank (natural Indian English, then other natural English), with a picker. Twiggy's server never receives audio and no key is needed; the browser does the recognition (Chrome and Edge use their own cloud speech service for this). Works over HTTPS or localhost; hidden in browsers without it, such as Firefox.
 - **Weather.** `GET /api/weather` asks Open-Meteo for the user's city centre (never their address), caches it 20 minutes and returns a chip only when it's raining, hot or cool. The chip names a kind of food, not dishes, because menus differ by city (Mumbai has no desserts in the dataset); Genie then searches. The weather is also a line in Genie's prompt.
 
-## Not built
+## A note on voice
 
-OAuth for ChatGPT connectors (bearer tokens work for Claude, Cursor and the Inspector). Voice uses the browser's built-in speech, not a paid speech API like Sarvam AI.
+Voice uses the browser's built-in speech, not a paid speech API, so it needs no key and costs nothing; quality depends on the browser and device.

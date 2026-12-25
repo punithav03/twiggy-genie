@@ -25,7 +25,7 @@ export function Connect() {
   return (
     <main className="page">
       <h1 className="page-title">Connect your AI apps</h1>
-      <p className="muted lead-s">Order from Claude, ChatGPT or Cursor with the same safety rules as Genie. Your diet and allergies always apply, and nothing is ordered without a preview you approve.</p>
+      <p className="muted lead-s">Order from Claude, Cursor or any MCP client with the same safety rules as Genie. Your diet and allergies always apply, and nothing is ordered without a preview you approve.</p>
 
       <section className="card wide-card">
         <h2 className="card-title"><Icon name="plug" />Your MCP server</h2>

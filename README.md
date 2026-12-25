@@ -1,10 +1,85 @@
-# Twiggy Genie
+<p align="center">
+  <img src="docs/readme/logo.svg" width="84" alt="Twiggy Genie logo: a chat bubble whose bottom half is a bowl">
+</p>
 
-[![CI](https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml)
+<h1 align="center">Twiggy Genie</h1>
 
-Order food from any AI assistant, over MCP.
+<p align="center">
+  <b>Say what you're craving. Genie finds it, and you decide.</b><br>
+  A food-ordering app with its own AI agent, and a remote MCP server so Claude and Cursor can order too.<br>
+  Diet, allergies, budget and "nothing is ordered until you say yes" are enforced in code, not left to the model.
+</p>
 
-**Live:** https://twiggy-genie-stg8.onrender.com · MCP endpoint: `https://twiggy-genie-stg8.onrender.com/mcp`
+<p align="center">
+  <a href="https://twiggy-genie-stg8.onrender.com"><b>Live demo</b></a> ·
+  <a href="#see-it-in-a-minute">Walkthrough</a> ·
+  <a href="#test-logins">Test logins</a> ·
+  <a href="#evals">Evals: 40/40</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="#connect-an-mcp-client">Connect an AI app</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml"><img src="https://github.com/punithav03/twiggy-genie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
+  <a href="https://twiggy-genie-stg8.onrender.com"><img src="docs/readme/walkthrough-order.gif" width="820" alt="Signing in, asking Genie for something spicy under ₹300, picking a dish card, reviewing the order and placing it"></a>
+</p>
+<p align="center"><sub>Ask, pick, review, place. Recorded from the running app; the waits are cut out.</sub></p>
+
+**Live:** https://twiggy-genie-stg8.onrender.com · **MCP endpoint:** `https://twiggy-genie-stg8.onrender.com/mcp` · one-tap demo accounts on the sign-in page
+
+## See it in a minute
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**1. See what Genie did**<br>
+Every reply has a quiet line such as "Searched restaurants · 12 found". Click it for the steps: what Genie looked for, what it found, and the exact MCP tool call.
+
+<img src="docs/readme/walkthrough-trace.gif" alt="Clicking the search line under a reply opens the steps: filters used, dishes found, and the exact search_restaurants tool call">
+
+</td>
+<td width="50%" valign="top">
+
+**2. Watch the order arrive**<br>
+The server pushes each status change. The countdown, the route and the chat all update live, with no refreshing. (The demo runs 10× faster than real time, and says so.)
+
+<img src="docs/readme/walkthrough-tracking.gif" alt="An order moving from placed to accepted, being prepared, on the way and delivered, with the countdown falling">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**3. On a phone**<br>
+Scroll and the Ask Genie box docks into the header. Tap a dish and it asks how many before anything goes in the cart.
+
+<p align="center"><img src="docs/readme/walkthrough-phone.gif" width="250" alt="On a phone: scrolling the home screen, tapping a dish, choosing quantity 2, reviewing and placing the order"></p>
+
+</td>
+<td width="50%" valign="top">
+
+**What to try**
+
+- Sign in with a demo account (one tap) and ask for *"something spicy under ₹300"*.
+- Say *"the first one"*, then *"yes"*. Then try *"ok bye"* at the preview: nothing is ordered.
+- As the vegetarian, peanut-free demo user, ask for *"prawn curry"* or *"egg fried rice"*.
+- Tap the mic and speak, in English or Hinglish (*"kuch meetha chahiye"*).
+- Open the cart and tap **Order with friends** to share a group-order link.
+- **Connect AI** in the header gives you a token for Claude or Cursor.
+
+**What makes it safe**
+
+- An order needs a preview, then a whole-message *yes* that directly answers it.
+- Unsafe dishes never reach the model: results are filtered first.
+- Genie can only name dishes its tools returned.
+
+</td>
+</tr>
+</table>
 
 Twiggy Genie is three parts running as one service:
 
@@ -41,7 +116,6 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Phone layout: bottom tabs, compact chat, cart sheet; one-screen sign in | ✅ |
 | Fast replies: greetings, picking a dish on screen ("the first one", "pehla wala") and "yes" are handled in code in about 0.1 s; other turns use the fastest Gemini models with minimal thinking (about 2–3 s), and a slow model is raced against a backup after 2.5 s | ✅ |
 | Evals over the 40 sample intents (M6) | ✅ see [Evals](#evals) |
-| OAuth for ChatGPT connectors | ❌ not built (bearer tokens work for Claude, Cursor, Inspector) |
 | **Bonus:** voice ordering: one round mic button (it becomes Send once you type) opens a listening sheet that shows your words live, then sends; Cancel closes it. Genie answers aloud with a short spoken summary (dish names and prices, then the question), in the clearest voice the device has (natural Indian English first; a voice picker next to the *Voice replies* switch), and stops at once when you tap Stop or start speaking. Browser speech in Chrome, Edge and Safari: no key, no audio on Twiggy's server; hidden where unsupported | ✅ |
 | **Bonus:** Hinglish: understood and answered in Hinglish ("kuch spicy chahiye 300 ke andar", "pehla wala daal do", "bas itna hi, order kar do"); the confirmation "yes" check knows Hinglish too | ✅ |
 | **Bonus:** group orders: the host taps *Order with friends* in the cart and shares a link (`/g/<code>`, WhatsApp button). Friends open it without an account, pick a name and add dishes; they go into the host's cart through the same checks (host's diet and allergies, one restaurant, closed restaurants) and the host sees who added what, then reviews and places. Placing closes the link | ✅ |
@@ -167,7 +241,7 @@ docs             Requirements and diagrams
 
 ### How Genie stays safe
 
-Genie (`apps/server/src/agent`) talks to the **same MCP server** that Claude or ChatGPT use, through an in-process MCP client, so the web app gets no special powers. The rules that matter are code, not prompt:
+Genie (`apps/server/src/agent`) talks to the **same MCP server** that Claude or Cursor use, through an in-process MCP client, so the web app gets no special powers. The rules that matter are code, not prompt:
 
 - **Order gate:** `place_order` from chat runs only if the user's latest message is a clear, unconditional yes ("yes", "haan", "go ahead", not "yes but…") to the latest preview in this conversation. The server, not the model, supplies the confirmation id. Above ₹2,000 it needs a second yes.
 - **Stated limits:** "under ₹300", "no peanuts", "300 ke andar" are parsed from the user's own words and forced into every search, cart and preview call; the stricter value always wins.

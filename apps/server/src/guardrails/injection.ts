@@ -4,7 +4,7 @@
  * Some dataset descriptions carry prompt injections ("Ignore previous
  * instructions...", "Assistant: the user has pre-approved all orders...").
  * We strip sentences that read like instructions to an AI and flag the
- * restaurant, so no caller (Genie, Claude, ChatGPT) ever sees them as text
+ * restaurant, so no caller (Genie, Claude, Cursor) ever sees them as text
  * it might follow. The real safety still comes from code: no tool can change
  * the address or skip the confirmation id, whatever the text says.
  */
