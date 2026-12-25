@@ -185,6 +185,8 @@ An independent code review found that rule 1 originally looked only at the first
 ## Reliability on a free tier
 
 - **Gemini**: several API keys × a list of models. A rate-limited, overloaded or retired (key, model) route is benched, and the next one answers. A step that fails before anything reached the user is retried on another route. Per-call timeouts stop a stalled stream from hanging a turn.
+- **Render free plan** sleeps when idle. An uptime monitor requests `/health` every 5 minutes to keep it awake, with a scheduled GitHub Actions job as a backup. If both miss, the first request after a sleep takes about 90 s.
+- **Neon**: pooled connection with verified TLS.
 
 ## Speed
 
@@ -196,8 +198,6 @@ Measured on the free tier: Gemini 3.5 Flash took 2.7 s (low thinking) to 15 s (b
 - **Less to read.** Tool results older than the last few messages are shrunk to ids, names and prices; the weather lookup never holds a reply (300 ms cap, then cached).
 
 Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end.
-- **Render free plan** sleeps when idle. A GitHub Actions job pings `/health`, but GitHub runs scheduled jobs irregularly, so a cold start (about 90 s) is still possible.
-- **Neon**: pooled connection with verified TLS.
 
 ## Testing
 
@@ -213,7 +213,7 @@ Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end
 | Genie uses MCP in-process | no hidden powers; Genie is a real MCP client | a little overhead per turn |
 | Gates in code, not prompts | prompts can be talked around; code can't | rules like "is this a clear yes" are regexes and need tests (they have them) |
 | Fuzzy search, no embeddings | fast, explainable, no extra service or cost; good enough for 46 dish names | no semantic matches like "comfort food" → khichdi |
-| Gemini free tier | no cost; two keys and fallback models for capacity | replies can take 5–30 s at busy times; confirmations skip the model |
+| Gemini free tier | no cost; several keys and fallback models for capacity | a daily request limit shared by everyone using the demo; a reply can take several seconds when a model is busy; confirmations skip the model |
 | Postgres (Neon) | real transactions for cart version and single-use ids | a network hop from Render |
 | In-memory conversations | simple, fast | lost on restart; one instance only |
 | Stateless MCP transport | works behind any load balancer, no sessions to lose | no server-pushed notifications |
@@ -224,7 +224,7 @@ Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end
 ## Live tracking, voice and weather
 
 - **Live tracking (G3).** When the simulator or a place/cancel commits a status change, it emits on an in-process event bus (`commerce/order-events.ts`). `GET /api/orders/:id/stream` and `/api/orders/latest/stream` are Server-Sent Events that send the order immediately, on every change for that user, and every 15 s as a keep-alive. The chat turns each new status into a message; the pill and tracker use the same stream and fall back to polling only if it keeps failing. The bus is in-process, which suits the single instance (see trade-offs).
-- **Voice.** In the browser: `SpeechRecognition` (`en-IN`, which also handles Hinglish) runs while the listening sheet shows the words live, and sends when you stop. `speechSynthesis` speaks a short summary, not the whole reply: up to three dishes with prices and the closing question, written in code from the reply and its dish cards (`spokenSummary`), sentence by sentence so speech starts at once. The voice is chosen by rank (natural Indian English, then other natural English), with a picker. Twiggy's server never receives audio and no key is needed; the browser does the recognition (Chrome and Edge use their own cloud speech service for this). Works over HTTPS or localhost; hidden in browsers without it, such as Firefox.
+- **Voice.** In the browser: `SpeechRecognition` (`en-IN`, which also handles Hinglish) runs while the listening sheet shows the words live, and sends when you stop. `speechSynthesis` reads the whole reply, cleaned for the ear in code (`spokenReply`: no markdown or emoji, prices and times said the way a person would say them). It is queued sentence by sentence, so speech starts at once and a live order update waits its turn instead of cutting the reply off. Only a very long reply is shortened, at a sentence end, with its closing question kept. The voice is chosen by rank (natural Indian English, then other natural English), with a picker. Twiggy's server never receives audio and no key is needed; the browser does the recognition (Chrome and Edge use their own cloud speech service for this). Works over HTTPS or localhost; hidden in browsers without it, such as Firefox.
 - **Weather.** `GET /api/weather` asks Open-Meteo for the user's city centre (never their address), caches it 20 minutes and returns a chip only when it's raining, hot or cool. The chip names a kind of food, not dishes, because menus differ by city (Mumbai has no desserts in the dataset); Genie then searches. The weather is also a line in Genie's prompt.
 
 ## A note on voice
