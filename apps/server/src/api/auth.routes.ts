@@ -75,13 +75,29 @@ authRouter.post('/auth/login', loginLimiter, async (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+/**
+ * Demo sign-in has its own generous limit: it creates nothing, and a judging panel on one
+ * network must never be locked out of the demo accounts. Still bounded against abuse.
+ */
+const demoLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 300,
+  skip: () => isTest,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+  handler: () => {
+    throw new AppError('RATE_LIMITED', 'Too many demo sign-ins from this network. Wait a few minutes and try again.');
+  },
+});
+
 /** One-click sign-in for the three public demo accounts (README "Test logins"). Nothing else. */
 const DEMO_EMAILS: Record<string, string> = {
   veg: 'veg.demo@twiggy.app',
   jain: 'jain.demo@twiggy.app',
   nonveg: 'nonveg.demo@twiggy.app',
 };
-authRouter.post('/auth/demo', signupLimiter, async (req, res) => {
+authRouter.post('/auth/demo', demoLimiter, async (req, res) => {
   const email = DEMO_EMAILS[String(req.body?.account ?? '')];
   if (!email) throw new AppError('VALIDATION_ERROR', 'account must be one of: veg, jain, nonveg.');
   const user = await findUserByEmail(email);

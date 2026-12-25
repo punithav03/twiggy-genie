@@ -4,6 +4,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { ALLERGEN_LABELS, DIET_LABELS, dishBaseName, type Allergen } from '@twiggy/shared';
 import { DishCard, DishImage } from '../components/DishCard';
 import { Mark } from '../components/Brand';
+import { DishSheet } from '../components/DishSheet';
 import { Icon, type IconName } from '../components/Icon';
 import { OrderChip } from '../components/OrderChip';
 import { PreviewCard } from '../components/PreviewCard';
@@ -144,6 +145,10 @@ export function Genie() {
   const [lastDish, setLastDish] = useState<string | null>(null);
   const [popular, setPopular] = useState<Dish[]>([]);
   const [nearby, setNearby] = useState<SearchResult['results']>([]);
+  const [sheet, setSheet] = useState<Dish | null>(null); // the dish being chosen (asks how many)
+  const [askStuck, setAskStuck] = useState(false); // the Ask Genie box has scrolled away
+  const askRef = useRef<HTMLDivElement>(null);
+  const landRef = useRef<HTMLElement>(null);
   const [weather, setWeather] = useState<{ text: string; icon: IconName } | null>(null);
   const conv = useRef<string | undefined>(undefined);
   const log = useRef<HTMLDivElement>(null);
@@ -175,6 +180,15 @@ export function Genie() {
 
   useEffect(() => { if (started) log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [items, started]);
   useEffect(() => { box.current?.focus(); }, [started]);
+
+  // Home: once the Ask Genie box scrolls out of view, a compact one stays at the top.
+  useEffect(() => {
+    const el = askRef.current;
+    if (started || !el || !landRef.current) { setAskStuck(false); return undefined; }
+    const io = new IntersectionObserver(([e]) => setAskStuck(!e!.isIntersecting), { root: landRef.current, threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [started]);
 
   // Grow the message box with its text.
   useEffect(() => {
@@ -297,16 +311,25 @@ export function Genie() {
 
   return (
     <div className={`app genie${panelOpen ? ' cart-open' : ''}`}>
+      {sheet && <DishSheet dish={sheet} onClose={() => setSheet(null)} onReview={() => { setSheet(null); void review(); }} />}
       <VoiceSheet state={listen.state} text={listen.text} onDone={listen.stop} onCancel={listen.cancel} />
       <TopBar />
       <main className={`gstage${started ? ' started' : ''}`} aria-label="Chat with Genie">
         {!started ? (
-          <section className="landing home">
+          <section className="landing home" ref={landRef}>
+            <div className={`ask-sticky${askStuck ? ' show' : ''}`} inert={!askStuck}>
+              <div className="ask-bar">
+                <button type="button" className="ask-go" onClick={() => { landRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.current?.focus({ preventScroll: true }), 350); }}>
+                  <Mark size={20} /><span>Ask Genie what you’re craving…</span>
+                </button>
+                {listen.supported && <button type="button" className="ask-mic" aria-label="Speak your order" onClick={() => { listen.clearError(); listen.start(); }}><Icon name="mic" /></button>}
+              </div>
+            </div>
             <header className="home-hero">
               <div className="hh-main">
               <p className="hh-where"><Icon name="pin" />Delivering to <b>{user?.area}, {user?.city}</b></p>
               <h1 className="land-hello">{greeting()}, {user?.name.split(' ')[0]}. <em>What are you craving?</em></h1>
-              {composer}
+              <div className="ask-anchor" ref={askRef}>{composer}</div>
               {voiceBar}
               {user && (
                 <div className="land-sugg" aria-label="Suggestions">
@@ -322,7 +345,7 @@ export function Genie() {
                 if (!pick) return null;
                 const usual = dishBaseName(pick.name) === lastDish;
                 return (
-                  <button type="button" className="hh-photo" disabled={busy} onClick={() => void send(usual ? 'My usual, please' : `I'd like the ${pick.name} from ${pick.restaurant_name}`)}>
+                  <button type="button" className="hh-photo" disabled={busy} onClick={() => setSheet(pick)}>
                     <DishImage name={pick.name} src={pick.image_url} />
                     <span className="hh-tag">
                       <small>{usual ? 'Your usual' : 'Loved near you'}</small>
@@ -354,7 +377,7 @@ export function Genie() {
                 <h2 id="h-pop">Popular near you</h2>
                 <div className="pop-row">
                   {popular.map((d) => (
-                    <button key={d.id} type="button" className="pop-tile" disabled={busy} onClick={() => void send(`I'd like the ${d.name} from ${d.restaurant_name}`)}>
+                    <button key={d.id} type="button" className="pop-tile" disabled={busy} onClick={() => setSheet(d)}>
                       <DishImage name={d.name} src={d.image_url} />
                       <span className="pop-txt"><b>{dishBaseName(d.name)}</b><span>{d.restaurant_name}</span><span className="pop-meta"><i>₹{d.price}</i><span><Icon name="clock" />{d.eta_minutes} min</span></span></span>
                     </button>

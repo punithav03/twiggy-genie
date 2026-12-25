@@ -42,23 +42,6 @@ p { text-wrap: pretty; }
 .btn.add:hover { background: var(--ink); color: var(--surface); }
 a { text-underline-offset: 3px; }
 
-/* sign in: the food does the talking */
-.login-side { background: var(--hero); justify-content: flex-start; gap: clamp(12px, 2.6vh, 24px); }
-.login-side::after { display: none; }
-.ls-copy { margin-top: clamp(8px, 4vh, 44px); }
-.ls-copy h1 { font-weight: 600; max-width: 520px; }
-.ls-copy h1 em { font-style: normal; color: var(--accent-ink); }
-.ls-mosaic { flex: 1; min-height: 0; max-height: 46vh; display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: 1fr 1fr; gap: 12px; max-width: 560px; }
-.ls-mosaic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; border-radius: 18px; }
-.ls-mosaic .m1 { grid-row: 1 / 3; border-radius: 18px 18px 18px 64px; }
-.ls-mosaic .m3 { border-radius: 18px 18px 64px 18px; }
-.ls-promise { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; font-weight: 600; color: var(--hero-muted); }
-.ls-promise i { width: 4px; height: 4px; border-radius: 50%; background: var(--saffron-deep); }
-.login-card { border-radius: 22px; box-shadow: var(--card-shadow); }
-.login-card h2 { font-weight: 600; }
-@media (max-width: 760px) { .ls-mosaic, .ls-promise { display: none; } .ls-copy { margin-top: 0; } }
-@media (min-width: 761px) and (max-height: 620px) { .ls-promise { display: none; } }
-
 /* ---------------------------------------------------------------- home: a food app first, Genie one tap away */
 .landing.home { align-items: stretch; text-align: left; padding: clamp(20px, 4vh, 44px) clamp(16px, 4vw, 48px) 56px; gap: 0; }
 .landing.home > * { width: 100%; max-width: 1120px; margin-inline: auto; animation-duration: .45s; }
@@ -151,3 +134,60 @@ a { text-underline-offset: 3px; }
 }
 @media (max-width: 760px) { .crave-row { scroll-padding-left: 16px; } .crave-row .crave:first-child { margin-left: 2px; } }
 @media (min-width: 1000px) { .hh-photo { justify-self: stretch; align-self: stretch; width: 100%; } }
+
+/* ---------------------------------------------------------------- Ask Genie stays on top while you browse */
+.landing.home { position: relative; }
+.landing.home > .ask-sticky { position: sticky; top: calc(-1 * clamp(20px, 4vh, 44px)); z-index: 25; height: 0; max-width: none; margin: 0; animation: none; }
+.ask-bar { position: absolute; left: 50%; top: 0; width: min(1120px, 100%); transform: translate(-50%, -120%); opacity: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 16px; background: rgba(255, 254, 251, .94); backdrop-filter: blur(12px); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(52, 36, 20, .14); transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.ask-sticky.show .ask-bar { transform: translate(-50%, 10px); opacity: 1; }
+.ask-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--muted); font: 500 15px var(--body); text-align: left; cursor: text; }
+.ask-go span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask-go .mark { color: var(--ink); }
+.ask-mic { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--saffron); color: var(--ink); cursor: pointer; }
+.ask-mic svg { width: 20px; height: 20px; }
+.ask-anchor { width: 100%; }
+@media (max-width: 760px) { .landing.home > .ask-sticky { top: -18px; } .ask-sticky.show .ask-bar { transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { .ask-bar { transition: opacity .2s; } }
+
+/* ---------------------------------------------------------------- dish sheet: how many? */
+.dsheet-wrap { position: fixed; inset: 0; z-index: 190; display: grid; place-items: center; padding: 20px; background: rgba(34, 26, 21, .5); backdrop-filter: blur(4px); animation: vfade .18s ease-out; }
+.dsheet { width: min(440px, 100%); max-height: calc(100dvh - 40px); overflow: auto; border-radius: 24px; background: var(--surface); box-shadow: 0 30px 80px rgba(34, 26, 21, .35); animation: vup .24s cubic-bezier(.2, .8, .2, 1); }
+.ds-photo { position: relative; }
+.ds-photo .dish-img { display: block; aspect-ratio: 16 / 10; border-radius: 24px 24px 0 0; overflow: hidden; }
+.ds-photo img { width: 100%; height: 100%; object-fit: cover; }
+.ds-close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 254, 251, .94); color: var(--ink); cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); }
+.ds-close svg { width: 17px; height: 17px; }
+.ds-body { padding: 18px 22px 20px; display: grid; gap: 6px; }
+.ds-title { display: flex; align-items: flex-start; gap: 9px; }
+.ds-title .vdot { margin-top: 7px; }
+.ds-title h2 { margin: 0; font: 600 25px/1.15 var(--display); letter-spacing: -.02em; }
+.ds-from { margin: 0; color: var(--muted); font-size: 14.500px; }
+.ds-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 2px; font-size: 13.500px; color: var(--muted); }
+.ds-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.ds-meta svg { width: 14px; height: 14px; }
+.ds-allergens { margin: 2px 0 0; font-size: 13px; color: var(--warn); }
+.ds-qty { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); }
+.ds-qty > span { font-weight: 600; font-size: 15px; }
+.ds-step { display: flex; align-items: center; gap: 4px; margin-left: auto; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.ds-step button { width: 38px; height: 38px; border: 0; border-radius: 9px; display: grid; place-items: center; background: none; color: var(--ink); cursor: pointer; transition: background .15s; }
+.ds-step button:hover:not(:disabled) { background: var(--tint); }
+.ds-step button:disabled { color: #C9BEB0; cursor: default; }
+.ds-step output { min-width: 30px; text-align: center; font: 700 17px var(--body); }
+.ds-total { min-width: 74px; text-align: right; font: 700 19px var(--body); }
+.ds-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; margin-top: 12px; }
+.ds-actions .btn { min-height: 50px; padding-inline: 12px; }
+.ds-actions .btn svg { width: 16px; height: 16px; }
+.ds-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 0 0; font-size: 12.500px; color: var(--muted); }
+.ds-note svg { width: 14px; height: 14px; color: var(--ok); }
+.ds-other { margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--warn-soft); }
+.ds-other p { margin: 0; font-size: 14.500px; }
+@media (max-width: 760px) {
+  .dsheet-wrap { place-items: end center; padding: 0; }
+  .dsheet { width: 100%; max-height: 92dvh; border-radius: 24px 24px 0 0; animation: vsheet-up .26s cubic-bezier(.2, .8, .2, 1); }
+  .ds-body { padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); }
+  .ds-title h2 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .dsheet, .dsheet-wrap { animation: none; } }
+
+/* While an order preview is waiting, the "added to cart" notice would only cover it. */
+body:has(.preview:not(.placed)) .cart-toast { display: none; }
