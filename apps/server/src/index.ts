@@ -1,7 +1,13 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { pool } from './db/client';
+import { runMigrations } from './db/migrate';
 import { startSimulator, stopSimulator } from './commerce/simulator';
+
+// Apply any new database migrations before serving (Render's free plan has no pre-deploy step).
+// Drizzle records what ran, so this only applies what is new.
+await runMigrations();
+console.log('Database migrations are up to date.');
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
