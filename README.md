@@ -29,13 +29,13 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Order status simulator | ✅ |
 | MCP server at `/mcp` (8 required tools + 3 helpers) | ✅ |
 | Prompt-injection filter on restaurant text | ✅ |
-| Genie web app: a food-app home with Genie one tap away (delivery location, an *Ask Genie* box with a mic, "your usual" on a photo card, craving tiles and popular dishes that each start a chat, restaurants near you), then streaming chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
+| Genie web app: a food-app home with Genie one tap away (delivery location, an *Ask Genie* box with a mic that docks into the header as a search pill when you scroll, "your usual" on a photo card, craving tiles that start a chat, popular dishes that ask how many before adding, restaurants near you), then streaming chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
 | Cart side panel on every page: closed at first, pops open when something is added, toggle and close (×, Esc, tap outside on phone) | ✅ |
 | Restaurants and menus with dish photos, one-tap Add, sorting and filters | ✅ |
 | Live tracking: status with a countdown ring, route bar, timeline with real times; side panel, full page and phone; live status pill; "where is my order?" in chat | ✅ |
 | Genie agent: Gemini over the same MCP tools, multi-turn edits, one clarifying question, preview + "yes" gate in code, stated limits enforced in code, model/key failover | ✅ |
 | Genie suggests and the user chooses: dish photo cards with Add; Genie adds only when asked (enforced in code) | ✅ |
-| Streaming tool trace (G1): one activity line per reply with a dropdown of each step, what it looked for and what it found | ✅ |
+| Streaming tool trace (G1): one quiet line per reply ("Searching restaurants…", then "Searched restaurants · 7 found"); click it to see each step: what Genie looked for, what it found, and the exact MCP tool call with its arguments and timing | ✅ |
 | "My usual" from past orders (G2) | ✅ |
 | Live order tracking pushed into the chat (G3): Server-Sent Events from `GET /api/orders/:id/stream` and `/api/orders/latest/stream`; each status change appears as a chat message, and the pill and tracker update without polling (falls back to polling only if the stream drops) | ✅ |
 | Phone layout: bottom tabs, compact chat, cart sheet; one-screen sign in | ✅ |
@@ -222,4 +222,4 @@ Full report: [`evals/results/latest.md`](evals/results/latest.md). Earlier runs 
 
 - **Dish photos:** 46 photos from [Wikimedia Commons](https://commons.wikimedia.org), each under CC0, public domain, CC BY or CC BY-SA. Author and license per photo: [`apps/web/public/dishes/CREDITS.md`](apps/web/public/dishes/CREDITS.md). Photos show the dish type, not a specific restaurant's plate.
 - **Fonts:** Fraunces and Instrument Sans (SIL Open Font License), served from the app itself.
-- **Logo:** the bowl-and-wisp mark was drawn for this project (`apps/web/src/components/Brand.tsx`).
+- **Logo:** the mark (a chat bubble whose bottom half is a bowl: ask, and it's served) was drawn for this project (`apps/web/src/components/Brand.tsx`).

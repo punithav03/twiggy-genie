@@ -5,7 +5,7 @@
 .login { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg); }
 
 /* left: the photo wall */
-.lg-side { position: relative; overflow: hidden; background: var(--ink); color: #FFFEFB; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 4vh, 40px) clamp(24px, 4vw, 56px); }
+.lg-side { position: relative; overflow: hidden; background: var(--ink); color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(20px, 4vh, 40px) clamp(24px, 4vw, 56px); }
 .lg-wall { position: absolute; inset: -6% -4%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; transform: rotate(-4deg) scale(1.08); }
 .lg-col { display: grid; gap: 12px; align-content: start; animation: lg-drift 70s linear infinite; will-change: transform; }
 .lg-col:nth-child(2) { animation-direction: reverse; animation-duration: 84s; }
@@ -16,27 +16,27 @@
 .lg-col:nth-child(3) { margin-top: -6%; }
 .lg-col img { width: 100%; aspect-ratio: 4 / 3.4; object-fit: cover; border-radius: 16px; display: block; }
 /* ink rises from the bottom-left, where the words are */
-.lg-side::after { content: ""; position: absolute; inset: 0; background: linear-gradient(200deg, rgba(34, 26, 21, .15) 0%, rgba(34, 26, 21, .55) 42%, rgba(34, 26, 21, .94) 78%), linear-gradient(180deg, rgba(34, 26, 21, .6) 0%, rgba(34, 26, 21, 0) 22%); }
+.lg-side::after { content: ""; position: absolute; inset: 0; background: linear-gradient(200deg, rgba(43, 24, 16, .15) 0%, rgba(43, 24, 16, .55) 42%, rgba(43, 24, 16, .94) 78%), linear-gradient(180deg, rgba(43, 24, 16, .6) 0%, rgba(43, 24, 16, 0) 22%); }
 .lg-top, .lg-pitch { position: relative; z-index: 1; }
-.lg-side .brand { color: #FFFEFB; }
-.lg-side .wordmark i { color: var(--saffron); }
+.lg-side .brand { color: #FFFFFF; }
+.lg-side .wordmark i { color: var(--brand-light); }
 .lg-pitch { display: grid; gap: clamp(10px, 2vh, 18px); max-width: 540px; }
 .lg-pitch h1 { margin: 0; display: grid; font: 600 clamp(34px, min(4.4vw, 7.4vh), 66px)/1.02 var(--display); letter-spacing: -.03em; }
-.lg-pitch h1 em { font-style: normal; color: var(--saffron); white-space: nowrap; animation: lg-word .55s cubic-bezier(.2, .8, .2, 1) both; }
+.lg-pitch h1 em { font-style: normal; color: var(--brand-light); white-space: nowrap; animation: lg-word .55s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes lg-word { from { opacity: 0; transform: translateY(.35em); filter: blur(6px); } }
 .lg-lead { margin: 0; max-width: 440px; font-size: clamp(14.500px, 2vh, 17px); line-height: 1.5; color: rgba(255, 254, 251, .82); }
 
 /* a glimpse of Genie at work */
 .lg-chat { display: grid; gap: 8px; justify-items: start; align-content: end; min-height: 132px; margin-bottom: clamp(4px, 1.5vh, 12px); }
-.lg-you { margin: 0 0 0 56px; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: var(--saffron); color: var(--ink); font-size: 14.500px; font-weight: 600; animation: lg-pop .4s cubic-bezier(.2, .9, .3, 1.2) both; transform-origin: bottom right; }
+.lg-you { margin: 0 0 0 56px; padding: 9px 14px; border-radius: 16px 16px 4px 16px; background: var(--brand); color: var(--on-brand); font-size: 14.500px; font-weight: 600; animation: lg-pop .4s cubic-bezier(.2, .9, .3, 1.2) both; transform-origin: bottom right; }
 @keyframes lg-pop { from { opacity: 0; transform: scale(.8) translateY(8px); } }
 .lg-looking { display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 8px 12px; border-radius: 14px; background: rgba(255, 254, 251, .16); backdrop-filter: blur(6px); font-size: 13px; font-weight: 600; color: rgba(255, 254, 251, .9); animation: lg-pop .3s ease-out both; }
-.lg-looking i { width: 5px; height: 5px; border-radius: 50%; background: var(--saffron); animation: lg-dot 1s ease-in-out infinite; }
+.lg-looking i { width: 5px; height: 5px; border-radius: 50%; background: var(--brand); animation: lg-dot 1s ease-in-out infinite; }
 .lg-looking i:nth-child(2) { animation-delay: .15s; } .lg-looking i:nth-child(3) { animation-delay: .3s; margin-right: 4px; }
 @keyframes lg-dot { 50% { transform: translateY(-4px); opacity: .5; } }
 .lg-genie { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border-radius: 16px 16px 16px 4px; background: rgba(255, 254, 251, .96); color: var(--ink); box-shadow: 0 16px 40px rgba(0, 0, 0, .35); animation: lg-card .5s cubic-bezier(.2, .8, .2, 1) both; transform-origin: bottom left; }
 @keyframes lg-card { from { opacity: 0; transform: translateY(14px) scale(.96); } }
-.lg-genie.added i { background: var(--ink); color: #FFFEFB; border-color: var(--ink); transition: background .25s, color .25s; }
+.lg-genie.added i { background: var(--ink); color: #FFFFFF; border-color: var(--ink); transition: background .25s, color .25s; }
 .lg-genie img { width: 54px; height: 54px; border-radius: 11px; object-fit: cover; }
 .lg-genie span { display: grid; gap: 1px; }
 .lg-genie b { font-size: 15px; font-weight: 700; }
@@ -77,21 +77,30 @@
 @media (min-width: 901px) and (max-height: 700px) { .lg-lead { display: none; } }
 @media (min-width: 901px) and (max-height: 560px) { .lg-chat { display: none; } }
 
-/* tablet portrait and phone: photos become a band on top, the form below */
+/* tablet portrait and phone: the photo wall fills whatever height is left, and the form is a
+   sheet at the bottom that overlaps it. Every phone is filled exactly: no gap, no scrolling. */
 @media (max-width: 900px) {
-  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .lg-side { padding: 16px 20px 16px; min-height: clamp(140px, 25vh, 230px); justify-content: space-between; gap: 10px; }
-  .lg-wall { inset: -30% -8%; transform: rotate(-4deg) scale(1.05); gap: 8px; } .lg-col { gap: 8px; } .lg-col img { border-radius: 12px; }
+  .login { grid-template-columns: 1fr; grid-template-rows: minmax(104px, 1fr) auto; overflow-y: auto; }
+  .lg-side { padding: 16px 20px 40px; min-height: 0; justify-content: space-between; gap: 10px; }
+  .lg-wall { inset: -18% -8%; transform: rotate(-4deg) scale(1.05); gap: 8px; } .lg-col { gap: 8px; } .lg-col img { border-radius: 12px; }
+  .lg-side::after { background: linear-gradient(180deg, rgba(43, 24, 16, .72) 0%, rgba(43, 24, 16, .62) 40%, rgba(43, 24, 16, .9) 100%); }
+  .lg-pitch h1, .lg-lead { text-shadow: 0 2px 14px rgba(20, 10, 5, .55); }
   .lg-chat, .lg-lead { display: none; }
-  .lg-pitch h1 { font-size: clamp(25px, 4.2vh, 34px); line-height: 1.06; max-width: 15ch; }
-  .lg-main { align-items: flex-start; padding: 14px 18px 6px; }
-  .lg-form h2 { font-size: 26px; }
-  .lg-sub { font-size: 14px; margin-bottom: 8px; }
+  .lg-pitch h1 { font-size: clamp(26px, 4.6vh, 40px); line-height: 1.05; }
+  .lg-main { position: relative; z-index: 2; margin-top: -24px; padding: 22px 20px calc(16px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: var(--bg); overflow: visible; align-items: flex-start; box-shadow: 0 -10px 30px rgba(43, 24, 16, .18); }
+  .lg-form { width: min(460px, 100%); margin-inline: auto; }
+  .lg-form h2 { font-size: clamp(22px, 3.4vh, 28px); }
+  .lg-sub { font-size: 14px; margin-bottom: clamp(4px, 1.2vh, 10px); }
 }
-@media (max-width: 900px) and (max-height: 700px) {
-  .lg-side { min-height: 128px; padding: 12px 18px; }
-  .lg-sub { display: none; } .lg-form h2 { font-size: 22px; margin-bottom: 4px; }
+/* tall phones have room for the longer pitch */
+@media (max-width: 900px) and (min-height: 860px) { .lg-lead { display: block; font-size: 14.500px; } }
+/* short screens (small phones, a narrowed laptop window): tighten, drop the least important line */
+@media (max-width: 900px) and (max-height: 800px) {
+  .lg-side { padding: 12px 18px 34px; }
+  .lg-main { padding-top: 16px; }
+  .lg-sub { display: none; } .lg-form h2 { margin-bottom: 4px; }
   .lg-demo { padding: 5px 12px 5px 8px; } .lg-av { width: 34px; height: 34px; font-size: 16px; border-radius: 10px; }
   .lg-form input, .lg-form .btn.primary { height: 40px; min-height: 40px; }
   .lg-form .divider { margin: 4px 0 0; }
 }
+@media (max-width: 900px) and (max-height: 620px) { .lg-side .brand { display: none; } .lg-new { margin: 0; } }

@@ -3,12 +3,13 @@ import { flushSync } from 'react-dom';
 import { useSearchParams, Link } from 'react-router-dom';
 import { ALLERGEN_LABELS, DIET_LABELS, dishBaseName, type Allergen } from '@twiggy/shared';
 import { DishCard, DishImage } from '../components/DishCard';
+import { createPortal } from 'react-dom';
 import { Mark } from '../components/Brand';
 import { DishSheet } from '../components/DishSheet';
 import { Icon, type IconName } from '../components/Icon';
 import { OrderChip } from '../components/OrderChip';
 import { PreviewCard } from '../components/PreviewCard';
-import { Steps, type Step } from '../components/Steps';
+import { Steps, type Step, Thinking } from '../components/Steps';
 import { TopBar } from '../components/TopBar';
 import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -146,7 +147,7 @@ export function Genie() {
   const [popular, setPopular] = useState<Dish[]>([]);
   const [nearby, setNearby] = useState<SearchResult['results']>([]);
   const [sheet, setSheet] = useState<Dish | null>(null); // the dish being chosen (asks how many)
-  const [askStuck, setAskStuck] = useState(false); // the Ask Genie box has scrolled away
+  const [slot, setSlot] = useState<HTMLElement | null>(null); // where the Ask Genie box docks in the header
   const askRef = useRef<HTMLDivElement>(null);
   const landRef = useRef<HTMLElement>(null);
   const [weather, setWeather] = useState<{ text: string; icon: IconName } | null>(null);
@@ -181,13 +182,29 @@ export function Genie() {
   useEffect(() => { if (started) log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [items, started]);
   useEffect(() => { box.current?.focus(); }, [started]);
 
-  // Home: once the Ask Genie box scrolls out of view, a compact one stays at the top.
+  // Home: as the Ask Genie box scrolls away it docks into the header as a search pill. The
+  // transition follows the scroll itself (--dock goes 0 → 1), so it is as smooth as the finger.
   useEffect(() => {
-    const el = askRef.current;
-    if (started || !el || !landRef.current) { setAskStuck(false); return undefined; }
-    const io = new IntersectionObserver(([e]) => setAskStuck(!e!.isIntersecting), { root: landRef.current, threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
+    setSlot(document.getElementById('tb-slot'));
+    const land = landRef.current;
+    const ask = askRef.current;
+    const root = document.documentElement;
+    const reset = () => { root.style.removeProperty('--dock'); document.body.classList.remove('ask-docked', 'ask-docking'); };
+    if (started || !land || !ask) { reset(); return undefined; }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = land.getBoundingClientRect().top;
+      const p = Math.min(1, Math.max(0, (top + 96 - ask.getBoundingClientRect().bottom) / 96));
+      root.style.setProperty('--dock', p.toFixed(3));
+      document.body.classList.toggle('ask-docking', p > 0.01); // the pill exists only while docking
+      document.body.classList.toggle('ask-docked', p > 0.5);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    land.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+    return () => { land.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (frame) cancelAnimationFrame(frame); reset(); };
   }, [started]);
 
   // Grow the message box with its text.
@@ -219,7 +236,7 @@ export function Genie() {
             else patch(botId, (it) => (it.kind === 'bot' ? { ...it, text: it.text + e.delta } : it));
             break;
           case 'tool_start': botId = null; push({ id: e.id, kind: 'tool', name: e.name, summary: e.summary, args: e.args }); break;
-          case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok, held: HELD.has(e.code ?? '') } : it)); break;
+          case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok, held: HELD.has(e.code ?? ''), found: e.found, foundTotal: e.found_total } : it)); break;
           case 'preview': push({ id: nextId(), kind: 'preview', preview: e.preview }); break;
           case 'order': setItems((xs) => [...xs.map((x) => (x.kind === 'preview' ? { ...x, closed: true } : x)), { id: nextId(), kind: 'order', order: e.order }]); notify(e.order); break;
           case 'dishes': shownDishes = e.dishes; push({ id: nextId(), kind: 'dishes', dishes: e.dishes }); break;
@@ -311,20 +328,21 @@ export function Genie() {
 
   return (
     <div className={`app genie${panelOpen ? ' cart-open' : ''}`}>
+      {slot && !started && createPortal(
+        <div className="ask-pill">
+          <button type="button" className="ask-go" onClick={() => { landRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.current?.focus({ preventScroll: true }), 420); }}>
+            <Icon name="search" /><span>Ask Genie what you’re craving…</span>
+          </button>
+          {listen.supported && <button type="button" className="ask-mic" aria-label="Speak your order from the header" onClick={() => { listen.clearError(); listen.start(); }}><Icon name="mic" /></button>}
+        </div>,
+        slot,
+      )}
       {sheet && <DishSheet dish={sheet} onClose={() => setSheet(null)} onReview={() => { setSheet(null); void review(); }} />}
       <VoiceSheet state={listen.state} text={listen.text} onDone={listen.stop} onCancel={listen.cancel} />
       <TopBar />
       <main className={`gstage${started ? ' started' : ''}`} aria-label="Chat with Genie">
         {!started ? (
           <section className="landing home" ref={landRef}>
-            <div className={`ask-sticky${askStuck ? ' show' : ''}`} inert={!askStuck}>
-              <div className="ask-bar">
-                <button type="button" className="ask-go" onClick={() => { landRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.current?.focus({ preventScroll: true }), 350); }}>
-                  <Mark size={20} /><span>Ask Genie what you’re craving…</span>
-                </button>
-                {listen.supported && <button type="button" className="ask-mic" aria-label="Speak your order" onClick={() => { listen.clearError(); listen.start(); }}><Icon name="mic" /></button>}
-              </div>
-            </div>
             <header className="home-hero">
               <div className="hh-main">
               <p className="hh-where"><Icon name="pin" />Delivering to <b>{user?.area}, {user?.city}</b></p>
@@ -426,7 +444,7 @@ export function Genie() {
                   }
                 })}
                 {busy && !items.some((x) => x.kind === 'bot' && x.streaming) && items[items.length - 1]?.kind !== 'tool' && (
-                  <div className="steps busy enter" aria-label="Genie is thinking"><span className="steps-head"><span className="steps-ic"><span className="steps-spin" /></span><span className="steps-text shimmer">Thinking…</span></span></div>
+                  <Thinking />
                 )}
               </div>
             </div>

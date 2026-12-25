@@ -9,10 +9,10 @@ p { text-wrap: pretty; }
 /* brand */
 .mark { stroke: none; flex: none; }
 .mark-bowl { fill: currentColor; }
-.mark-wisp { fill: none; stroke: var(--saffron); stroke-width: 2.7; stroke-linecap: round; }
-.mark-leaf { fill: var(--saffron); }
+.mark-dome { fill: var(--brand); }
+.mark-dot { fill: #fff; }
 .brand { gap: 9px; color: var(--ink); font-family: var(--display); font-size: 22px; letter-spacing: -.02em; line-height: 1; }
-.brand .mark { width: 30px; height: 30px; margin-top: -4px; }
+.brand .mark { width: 30px; height: 30px; }
 .wordmark b { font-weight: 700; }
 .wordmark i { font-style: normal; font-weight: 400; color: var(--accent-ink); }
 .land-mark { width: auto; height: auto; background: none; box-shadow: none; color: var(--ink); border-radius: 0; }
@@ -21,25 +21,25 @@ p { text-wrap: pretty; }
 .bot-av .mark { width: 20px; height: 20px; }
 .status-msg .bot-av { background: var(--surface); }
 
-/* actions: saffron for the one thing to do next, ink for the rest */
+/* actions: orange for the one thing to do next, ink for the rest */
 .btn { font-weight: 600; }
-.btn.primary { background: var(--saffron); color: var(--ink); box-shadow: none; }
-.btn.primary:hover { background: #F6B63A; box-shadow: 0 6px 16px rgba(242, 169, 30, .28); }
+.btn.primary { background: var(--brand); color: var(--on-brand); box-shadow: none; }
+.btn.primary:hover { background: #E2480F; box-shadow: 0 6px 16px rgba(240, 84, 30, .28); }
 .btn.primary:disabled { background: #EADFCB; color: #8D8073; }
 .btn.ghost:hover { border-color: var(--accent-line); }
-.badge-n { background: var(--saffron); color: var(--ink); }
+.badge-n { background: var(--brand); color: var(--on-brand); }
 .composer2 .send, .iconbtn.send { background: var(--ink); color: var(--surface); box-shadow: none; }
-.composer2 .send:disabled { background: #E3D9C8; color: #FFFEFB; }
-.composer2 .send.mic-main { background: var(--saffron); color: var(--ink); box-shadow: 0 6px 16px rgba(242, 169, 30, .32); }
-.vs-orb i { background: var(--saffron); color: var(--ink); box-shadow: 0 12px 30px rgba(242, 169, 30, .35); }
+.composer2 .send:disabled { background: #E3D9C8; color: #FFFFFF; }
+.composer2 .send.mic-main { background: var(--brand); color: var(--on-brand); box-shadow: 0 6px 16px rgba(240, 84, 30, .32); }
+.vs-orb i { background: var(--brand); color: var(--on-brand); box-shadow: 0 12px 30px rgba(240, 84, 30, .35); }
 .vr-switch.on { background: var(--tint); border-color: var(--tint-line); color: var(--ink); }
-.vr-switch.on .vr-track { background: var(--ink); }
+.vr-switch.on .vr-track { background: var(--brand); }
 .vr-menu button.sel { background: var(--tint); color: var(--ink); }
 .speaking-pill { background: var(--tint); border-color: var(--tint-line); color: var(--ink); }
 .speaking-pill b { background: var(--ink); color: var(--surface); }
-.sp-bars i { background: var(--saffron-deep); }
-.btn.add { border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-weight: 700; box-shadow: none; border-radius: 10px; }
-.btn.add:hover { background: var(--ink); color: var(--surface); }
+.sp-bars i { background: var(--brand-deep); }
+.btn.add { border: 1.5px solid var(--brand); background: transparent; color: var(--accent-ink); font-weight: 700; box-shadow: none; border-radius: 10px; }
+.btn.add:hover { background: var(--brand); color: var(--on-brand); }
 a { text-underline-offset: 3px; }
 
 /* ---------------------------------------------------------------- home: a food app first, Genie one tap away */
@@ -47,7 +47,7 @@ a { text-underline-offset: 3px; }
 .landing.home > * { width: 100%; max-width: 1120px; margin-inline: auto; animation-duration: .45s; }
 .home-hero { display: grid; justify-items: start; }
 .hh-where { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
-.hh-where svg { width: 15px; height: 15px; color: var(--saffron-deep); }
+.hh-where svg { width: 15px; height: 15px; color: var(--brand-deep); }
 .hh-where b { color: var(--ink); font-weight: 600; }
 .home .land-hello { font: 600 clamp(30px, 3.6vw, 46px)/1.08 var(--display); letter-spacing: -.025em; margin: 0 0 20px; max-width: 20ch; }
 .home .land-hello em { font-style: normal; color: var(--accent-ink); }
@@ -56,7 +56,7 @@ a { text-underline-offset: 3px; }
 .home .voicebar.big { width: min(760px, 100%); margin: 8px 0 0; padding: 0 4px; }
 .home .land-sugg { justify-content: flex-start; margin-top: 14px; max-width: 760px; gap: 8px; }
 .sugg-chip { border-radius: 10px; font-weight: 600; padding: 9px 13px; box-shadow: none; }
-.sugg-chip svg { color: var(--saffron-deep); }
+.sugg-chip svg { color: var(--brand-deep); }
 .sugg-chip:hover { transform: none; background: var(--tint); border-color: var(--tint-line); box-shadow: none; }
 .sugg-chip.weather { background: var(--tint); border-color: var(--tint-line); }
 
@@ -70,15 +70,15 @@ a { text-underline-offset: 3px; }
 /* cravings: round photos, like a menu's first page */
 .crave-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; }
 .crave { display: grid; justify-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; font: 600 14px var(--body); color: var(--ink); }
-.crave-img { width: 100%; max-width: 116px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 8px 20px rgba(52, 36, 20, .10); transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s; }
+.crave-img { width: 100%; max-width: 116px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 8px 20px rgba(70, 38, 18, .10); transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s; }
 .crave-img .dish-img, .crave-img img { width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0; }
-.crave:hover .crave-img { transform: translateY(-4px); box-shadow: 0 0 0 2px var(--saffron), 0 14px 28px rgba(52, 36, 20, .16); }
+.crave:hover .crave-img { transform: translateY(-4px); box-shadow: 0 0 0 2px var(--brand), 0 14px 28px rgba(70, 38, 18, .16); }
 .crave:active .crave-img { transform: scale(.97); }
 
 /* popular dishes */
 .home .pop-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .pop-tile { border: 0; background: none; box-shadow: none; border-radius: 0; overflow: visible; }
-.pop-tile .dish-img { border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; box-shadow: 0 6px 18px rgba(52, 36, 20, .10); }
+.pop-tile .dish-img { border-radius: 16px; overflow: hidden; aspect-ratio: 4 / 3; box-shadow: 0 6px 18px rgba(70, 38, 18, .10); }
 .pop-tile:hover { transform: none; box-shadow: none; }
 .pop-tile img { transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
 .pop-tile:hover img { transform: scale(1.05); }
@@ -92,7 +92,7 @@ a { text-underline-offset: 3px; }
 /* restaurants */
 .near-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .near-card { display: grid; gap: 4px; text-decoration: none; color: var(--ink); }
-.near-img { position: relative; display: block; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 10; box-shadow: 0 6px 18px rgba(52, 36, 20, .10); }
+.near-img { position: relative; display: block; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 10; box-shadow: 0 6px 18px rgba(70, 38, 18, .10); }
 .near-img .dish-img, .near-img img { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
 .near-card:hover img { transform: scale(1.05); }
 .near-eta { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; background: rgba(255, 254, 251, .94); font-size: 12.5px; font-weight: 700; }
@@ -121,37 +121,23 @@ a { text-underline-offset: 3px; }
 .hh-photo { display: none; }
 @media (min-width: 1000px) {
   .home-hero { grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); }
-  .hh-photo { position: relative; display: block; padding: 0; border: 0; border-radius: 22px 22px 80px 22px; overflow: hidden; cursor: pointer; background: var(--surface-2); min-height: 300px; text-align: left; box-shadow: 0 18px 44px rgba(52, 36, 20, .16); }
+  .hh-photo { position: relative; display: block; padding: 0; border: 0; border-radius: 22px 22px 80px 22px; overflow: hidden; cursor: pointer; background: var(--surface-2); min-height: 300px; text-align: left; box-shadow: 0 18px 44px rgba(70, 38, 18, .16); }
   .hh-photo .dish-img, .hh-photo img { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
   .hh-photo:hover img { transform: scale(1.04); }
-  .hh-photo::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(180deg, rgba(34, 26, 21, 0), rgba(34, 26, 21, .78)); }
-  .hh-tag { position: absolute; z-index: 1; left: 20px; bottom: 18px; right: 120px; display: grid; gap: 1px; color: #FFFEFB; }
-  .hh-tag small { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--saffron); }
+  .hh-photo::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(180deg, rgba(43, 24, 16, 0), rgba(43, 24, 16, .78)); }
+  .hh-tag { position: absolute; z-index: 1; left: 20px; bottom: 18px; right: 120px; display: grid; gap: 1px; color: #FFFFFF; }
+  .hh-tag small { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--brand-light); }
   .hh-tag b { font: 600 24px/1.15 var(--display); letter-spacing: -.01em; }
   .hh-tag span { font-size: 13.500px; opacity: .9; }
-  .hh-go { position: absolute; z-index: 1; right: 26px; bottom: 22px; display: inline-flex; align-items: center; gap: 5px; padding: 9px 13px; border-radius: 10px; background: var(--saffron); color: var(--ink); font: 600 13.500px var(--body); }
+  .hh-go { position: absolute; z-index: 1; right: 26px; bottom: 22px; display: inline-flex; align-items: center; gap: 5px; padding: 9px 13px; border-radius: 10px; background: var(--brand); color: var(--on-brand); font: 600 13.500px var(--body); }
   .hh-go svg { width: 14px; height: 14px; }
 }
 @media (max-width: 760px) { .crave-row { scroll-padding-left: 16px; } .crave-row .crave:first-child { margin-left: 2px; } }
 @media (min-width: 1000px) { .hh-photo { justify-self: stretch; align-self: stretch; width: 100%; } }
 
-/* ---------------------------------------------------------------- Ask Genie stays on top while you browse */
-.landing.home { position: relative; }
-.landing.home > .ask-sticky { position: sticky; top: calc(-1 * clamp(20px, 4vh, 44px)); z-index: 25; height: 0; max-width: none; margin: 0; animation: none; }
-.ask-bar { position: absolute; left: 50%; top: 0; width: min(1120px, 100%); transform: translate(-50%, -120%); opacity: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 16px; background: rgba(255, 254, 251, .94); backdrop-filter: blur(12px); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(52, 36, 20, .14); transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
-.ask-sticky.show .ask-bar { transform: translate(-50%, 10px); opacity: 1; }
-.ask-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--muted); font: 500 15px var(--body); text-align: left; cursor: text; }
-.ask-go span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ask-go .mark { color: var(--ink); }
-.ask-mic { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--saffron); color: var(--ink); cursor: pointer; }
-.ask-mic svg { width: 20px; height: 20px; }
-.ask-anchor { width: 100%; }
-@media (max-width: 760px) { .landing.home > .ask-sticky { top: -18px; } .ask-sticky.show .ask-bar { transform: translate(-50%, 8px); } }
-@media (prefers-reduced-motion: reduce) { .ask-bar { transition: opacity .2s; } }
-
 /* ---------------------------------------------------------------- dish sheet: how many? */
-.dsheet-wrap { position: fixed; inset: 0; z-index: 190; display: grid; place-items: center; padding: 20px; background: rgba(34, 26, 21, .5); backdrop-filter: blur(4px); animation: vfade .18s ease-out; }
-.dsheet { width: min(440px, 100%); max-height: calc(100dvh - 40px); overflow: auto; border-radius: 24px; background: var(--surface); box-shadow: 0 30px 80px rgba(34, 26, 21, .35); animation: vup .24s cubic-bezier(.2, .8, .2, 1); }
+.dsheet-wrap { position: fixed; inset: 0; z-index: 190; display: grid; place-items: center; padding: 20px; background: rgba(43, 24, 16, .5); backdrop-filter: blur(4px); animation: vfade .18s ease-out; }
+.dsheet { width: min(440px, 100%); max-height: calc(100dvh - 40px); overflow: auto; border-radius: 24px; background: var(--surface); box-shadow: 0 30px 80px rgba(43, 24, 16, .35); animation: vup .24s cubic-bezier(.2, .8, .2, 1); }
 .ds-photo { position: relative; }
 .ds-photo .dish-img { display: block; aspect-ratio: 16 / 10; border-radius: 24px 24px 0 0; overflow: hidden; }
 .ds-photo img { width: 100%; height: 100%; object-fit: cover; }
@@ -191,3 +177,62 @@ a { text-underline-offset: 3px; }
 
 /* While an order preview is waiting, the "added to cart" notice would only cover it. */
 body:has(.preview:not(.placed)) .cart-toast { display: none; }
+
+/* Layers on the home page. Each section animates in, which gives it its own layer, and later
+   ones would paint over menus opened from the hero (the voice list). The hero sits above them. */
+.landing.home > .home-hero { position: relative; z-index: 6; }
+.landing.home > .home-sec { position: relative; z-index: 1; }
+.vr-menu { z-index: 60; }
+
+/* Header: one row at every width. When room runs short, the profile chips go first (they are
+   on the profile page and in the Ask Genie box), then the order pill shortens. */
+@media (min-width: 761px) {
+  .topbar { flex-wrap: nowrap; }
+  .topbar .chips { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+  .topbar .chips .chip { flex: none; }
+  .topbar .nav { flex: none; margin-left: auto; flex-wrap: nowrap; }
+}
+@media (min-width: 761px) and (max-width: 940px) { .topbar .lp-status { display: none; } .topbar .nav a { padding-inline: 10px; } }
+
+
+/* ---------------------------------------------------------------- Ask Genie docks into the header
+   --dock runs 0 → 1 as the big box scrolls away (set from the scroll position), so the pill
+   rises and sharpens exactly as fast as you scroll. Nothing jumps. */
+.tb-mid { flex: 1 1 auto; min-width: 0; display: grid; align-items: center; }
+.tb-mid > * { grid-area: 1 / 1; min-width: 0; }
+.tb-mid .chips { opacity: calc(1 - var(--dock, 0) * 1.6); transition: opacity .12s linear; }
+.tb-slot { display: flex; justify-content: center; pointer-events: none; }
+.ask-pill { width: min(560px, 100%); height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 5px 0 4px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); opacity: var(--dock, 0); transform: translateY(calc((1 - var(--dock, 0)) * 18px)) scale(calc(.94 + var(--dock, 0) * .06)); transform-origin: 50% 100%; will-change: transform, opacity; visibility: hidden; }
+body.ask-docking .ask-pill { visibility: visible; }
+body.ask-docked .tb-slot { pointer-events: auto; }
+body.ask-docked .ask-pill { box-shadow: 0 2px 10px rgba(70, 38, 18, .06); }
+.ask-pill:hover { border-color: var(--accent-line); }
+.ask-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 500 14.500px var(--body); text-align: left; cursor: text; }
+.ask-go svg { flex: none; width: 18px; height: 18px; color: var(--brand); }
+.ask-go span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask-mic { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); cursor: pointer; }
+.ask-mic svg { width: 16px; height: 16px; }
+.ask-anchor { width: 100%; }
+/* the big box hands over: it fades a little as the pill takes its place */
+.home .ask-anchor { opacity: calc(1 - var(--dock, 0) * .5); }
+@media (min-width: 761px) and (max-width: 1260px) { .tb-mid .chips { display: none; } }
+@media (max-width: 760px) {
+  .tb-mid { display: grid; }
+  .tb-mid .chips { display: none; }
+  .ask-pill { height: 40px; }
+  .ask-go { font-size: 14px; padding: 0 6px 0 8px; }
+  /* the name makes room for the pill; the logo stays */
+  .topbar .wordmark { display: inline-block; overflow: hidden; white-space: nowrap; vertical-align: bottom; max-width: calc((1 - var(--dock, 0)) * 150px); opacity: calc(1 - var(--dock, 0) * 1.4); }
+}
+@media (prefers-reduced-motion: reduce) { .ask-pill { transform: none; } }
+
+/* phones: anything tappable is at least a thumb tall */
+@media (max-width: 760px) {
+  .steps-line { min-height: 40px; }
+  .back-link { display: inline-flex; align-items: center; min-height: 40px; }
+}
+
+/* phones: Genie's voice list is a sheet above the tab bar, never off the screen */
+@media (max-width: 760px) {
+  .vr-menu, .voicebar.big .vr-menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(var(--tabbar-h, 64px) + 12px + env(safe-area-inset-bottom)); width: auto; max-height: min(320px, 55dvh); z-index: 120; box-shadow: 0 -6px 40px rgba(43, 24, 16, .28); }
+}

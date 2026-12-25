@@ -45,7 +45,7 @@ export type AgentEvent =
   | { type: 'meta'; conversation_id: string }
   | { type: 'text'; delta: string }
   | { type: 'tool_start'; id: string; name: string; summary: string; /** What the step looked for, for the app's step details. */ args: Record<string, unknown> }
-  | { type: 'tool_end'; id: string; ok: boolean; summary: string; ms: number; code?: string }
+  | { type: 'tool_end'; id: string; ok: boolean; summary: string; ms: number; code?: string; found?: FoundDish[]; found_total?: number }
   | { type: 'preview'; preview: Record<string, unknown> }
   | { type: 'order'; order: Record<string, unknown> }
   | { type: 'cart' }
@@ -91,6 +91,26 @@ export function cardsForReply(text: string, seen: Map<string, DishCard[]>, max =
 }
 
 // ------------------------------------------------------------------ conversations
+
+/** A few of the dishes a search or menu call returned, so the trace can show what was found. */
+export interface FoundDish { name: string; restaurant: string; price: number; image_url: string }
+
+export function foundDishes(tool: string, data: Record<string, unknown>): { found: FoundDish[]; total: number } | null {
+  type D = { name: string; price: number; image_url: string };
+  type R = { name: string; top_dishes?: D[] };
+  if (tool === 'search_restaurants') {
+    const results = (data.results as R[] | undefined) ?? [];
+    const list = results.length ? results : ((data.closest as { results?: R[] } | undefined)?.results ?? []);
+    const found = list.flatMap((r) => (r.top_dishes?.[0] ? [{ name: r.top_dishes[0].name, restaurant: r.name, price: r.top_dishes[0].price, image_url: r.top_dishes[0].image_url }] : [])).slice(0, 4);
+    return { found, total: Number(data.total_matches ?? list.length) };
+  }
+  if (tool === 'get_menu') {
+    const dishes = (data.dishes as D[] | undefined) ?? [];
+    const restaurant = (data.restaurant as { name?: string } | undefined)?.name ?? '';
+    return { found: dishes.slice(0, 4).map((d) => ({ name: d.name, restaurant, price: d.price, image_url: d.image_url })), total: dishes.length };
+  }
+  return null;
+}
 
 export interface Conversation {
   id: string;
@@ -556,7 +576,8 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     }
 
     const data = (result.structuredContent ?? {}) as Record<string, unknown>;
-    emit({ type: 'tool_end', id, ok: true, summary: textOf(result).split('\n\n')[0]!.slice(0, 140), ms });
+    const seenNow = foundDishes(name, data);
+    emit({ type: 'tool_end', id, ok: true, summary: textOf(result).split('\n\n')[0]!.slice(0, 140), ms, ...(seenNow ? { found: seenNow.found, found_total: seenNow.total } : {}) });
     rememberDishes(name, data);
     collectNames(data, conv.known);
     if (name === 'preview_order') {

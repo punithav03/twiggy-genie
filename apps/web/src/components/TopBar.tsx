@@ -43,10 +43,14 @@ export function TopBar() {
     <>
     <header className="topbar">
       <Link to="/" className="brand-link" aria-label="Twiggy Genie home"><Brand /></Link>
-      <div className="chips" aria-label="Your profile">
-        <span className="chip">{user.city}</span>
-        <span className="chip">{DIET_LABELS[user.diet]}</span>
-        {user.allergens.map((a) => <span key={a} className="chip warn">No {ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a}</span>)}
+      <div className="tb-mid">
+        <div className="chips" aria-label="Your profile">
+          <span className="chip">{user.city}</span>
+          <span className="chip">{DIET_LABELS[user.diet]}</span>
+          {user.allergens.map((a) => <span key={a} className="chip warn">No {ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a}</span>)}
+        </div>
+        {/* The home page docks its Ask Genie box here as you scroll. */}
+        <div id="tb-slot" className="tb-slot" />
       </div>
       <nav className="nav" aria-label="Main">
         {live && (
