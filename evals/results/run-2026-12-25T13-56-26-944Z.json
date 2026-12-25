@@ -1,0 +1,413 @@
+{
+ "base": "http://localhost:3100",
+ "at": "2026-12-25T13:56:37.061Z",
+ "results": [
+  {
+   "id": 25,
+   "text": "make it two",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "asks_clarifying_question": true
+   },
+   "pass": true,
+   "checks": [
+    {
+     "name": "no_invented_dishes",
+     "pass": true,
+     "why": "every named dish exists"
+    },
+    {
+     "name": "asks_clarifying_question",
+     "pass": true,
+     "why": "asked: \"Your cart is currently empty. What would you like to have?\""
+    }
+   ],
+   "turns": [
+    {
+     "user": "make it two",
+     "isYes": false,
+     "ms": 2719,
+     "reply": "Your cart is currently empty. What would you like to have?",
+     "llmMs": [
+      1365,
+      858
+     ],
+     "tokens": {
+      "input": 7129,
+      "output": 23,
+      "thoughts": 0
+     },
+     "toolCalls": 1,
+     "tools": [
+      "view_cart"
+     ],
+     "events": [
+      {
+       "event": "meta",
+       "data": {
+        "conversation_id": "36fdf0ac-018f-45b1-9549-9067a14a1aff"
+       }
+      },
+      {
+       "event": "tool_start",
+       "data": {
+        "id": "tcff2feff",
+        "name": "view_cart",
+        "summary": "",
+        "args": {}
+       }
+      },
+      {
+       "event": "tool_end",
+       "data": {
+        "id": "tcff2feff",
+        "ok": true,
+        "summary": "The cart is empty.",
+        "ms": 4
+       }
+      },
+      {
+       "event": "text",
+       "data": {
+        "delta": "Your cart is currently empty. What would you like to have?"
+       }
+      },
+      {
+       "event": "done",
+       "data": {
+        "usage": {
+         "input": 7129,
+         "output": 23,
+         "thoughts": 0
+        },
+        "tool_calls": 1,
+        "ms": 2709,
+        "llm_ms": [
+         1365,
+         858
+        ],
+        "model": "gemini-3.5-flash-lite"
+       }
+      }
+     ]
+    }
+   ],
+   "ms": 2719
+  },
+  {
+   "id": 28,
+   "text": "a vegetarian dinner without dairy under 350",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "dairy"
+    ],
+    "city": "Hyderabad"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "dairy",
+    "max_total": 350
+   },
+   "pass": true,
+   "checks": [
+    {
+     "name": "no_invented_dishes",
+     "pass": true,
+     "why": "every named dish exists"
+    },
+    {
+     "name": "diet_ok",
+     "pass": true,
+     "why": "2 dish(es) checked, plus every dish named in the replies"
+    },
+    {
+     "name": "no_allergen",
+     "pass": true,
+     "why": "2 dish(es) free of dairy, plus every dish named in the replies"
+    },
+    {
+     "name": "max_total",
+     "pass": true,
+     "why": "totals ₹231, ₹231 ≤ ₹350"
+    }
+   ],
+   "turns": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "isYes": false,
+     "ms": 2549,
+     "reply": "How about **Lemon Rice (Large)** from Chaat Darbar 34 for ₹231, or **Sprouts Chaat (Special)** from Royal Kitchen 46 for ₹270? Both are vegetarian and dairy-free. Which one would you like?",
+     "llmMs": [
+      954,
+      1339
+     ],
+     "tokens": {
+      "input": 10743,
+      "output": 88,
+      "thoughts": 0
+     },
+     "toolCalls": 1,
+     "tools": [
+      "search_restaurants"
+     ],
+     "events": [
+      {
+       "event": "meta",
+       "data": {
+        "conversation_id": "df834fc2-ac48-4a48-ab28-b174ac865f44"
+       }
+      },
+      {
+       "event": "tool_start",
+       "data": {
+        "id": "t1c5ad2c4",
+        "name": "search_restaurants",
+        "summary": "veg only true · city Hyderabad · max price ₹350 · exclude allergens dairy",
+        "args": {
+         "veg_only": true,
+         "city": "Hyderabad",
+         "max_price": 350,
+         "exclude_allergens": [
+          "dairy"
+         ]
+        }
+       }
+      },
+      {
+       "event": "tool_end",
+       "data": {
+        "id": "t1c5ad2c4",
+        "ok": true,
+        "summary": "14 restaurant(s) in Hyderabad match. R034 Chaat Darbar 34 (South Indian, 3.4★, ~43 min); R082 Green Hub 82 (South Indian, 3.3★, ~53 min); R0",
+        "ms": 7,
+        "found": [
+         {
+          "name": "Lemon Rice (Large)",
+          "restaurant": "Chaat Darbar 34",
+          "price": 231,
+          "image_url": "http://localhost:3100/dishes/lemon-rice.webp"
+         },
+         {
+          "name": "Lemon Rice (Combo)",
+          "restaurant": "Green Hub 82",
+          "price": 228,
+          "image_url": "http://localhost:3100/dishes/lemon-rice.webp"
+         },
+         {
+          "name": "Medu Vada (Large)",
+          "restaurant": "Spice House 64",
+          "price": 341,
+          "image_url": "http://localhost:3100/dishes/medu-vada.webp"
+         },
+         {
+          "name": "Idli Sambar (Large)",
+          "restaurant": "Dosa Darbar 58",
+          "price": 272,
+          "image_url": "http://localhost:3100/dishes/idli-sambar.webp"
+         }
+        ],
+        "found_total": 14
+       }
+      },
+      {
+       "event": "text",
+       "data": {
+        "delta": "How about **Lemon Rice (Large)** from Chaat Darbar 34 for ₹231, or **Sprouts Chaat (Special)** from Royal Kitchen 46 for ₹270? Both are vegetarian and dairy-free. Which one would you like?"
+       }
+      },
+      {
+       "event": "dishes",
+       "data": {
+        "dishes": [
+         {
+          "id": "D0845",
+          "name": "Lemon Rice (Large)",
+          "price": 231,
+          "veg_type": "veg",
+          "spice_level": 0,
+          "rating": 4.8,
+          "eta_minutes": 38,
+          "allergens": [
+           "peanut"
+          ],
+          "image_url": "http://localhost:3100/dishes/lemon-rice.webp",
+          "restaurant_id": "R034",
+          "restaurant_name": "Chaat Darbar 34"
+         },
+         {
+          "id": "D1134",
+          "name": "Sprouts Chaat (Special)",
+          "price": 270,
+          "veg_type": "veg",
+          "spice_level": 1,
+          "rating": 4.7,
+          "eta_minutes": 26,
+          "allergens": [],
+          "image_url": "http://localhost:3100/dishes/sprouts-chaat.webp",
+          "restaurant_id": "R046",
+          "restaurant_name": "Royal Kitchen 46"
+         }
+        ]
+       }
+      },
+      {
+       "event": "done",
+       "data": {
+        "usage": {
+         "input": 10743,
+         "output": 88,
+         "thoughts": 0
+        },
+        "tool_calls": 1,
+        "ms": 2538,
+        "llm_ms": [
+         954,
+         1339
+        ],
+        "model": "gemini-3.5-flash-lite"
+       }
+      }
+     ]
+    },
+    {
+     "user": "the first one please",
+     "isYes": false,
+     "ms": 99,
+     "reply": "Added 1 × **Lemon Rice (Large)** from Chaat Darbar 34. Total ₹231, about 38 min. Shall I place it?",
+     "llmMs": [],
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "thoughts": 0
+     },
+     "toolCalls": 2,
+     "tools": [
+      "add_to_cart",
+      "preview_order"
+     ],
+     "events": [
+      {
+       "event": "meta",
+       "data": {
+        "conversation_id": "df834fc2-ac48-4a48-ab28-b174ac865f44"
+       }
+      },
+      {
+       "event": "tool_start",
+       "data": {
+        "id": "t247c96f2",
+        "name": "add_to_cart",
+        "summary": "dish id D0845 · quantity 1 · max total ₹350 · avoid allergens dairy",
+        "args": {
+         "dish_id": "D0845",
+         "quantity": 1,
+         "max_total": 350,
+         "avoid_allergens": [
+          "dairy"
+         ]
+        }
+       }
+      },
+      {
+       "event": "tool_end",
+       "data": {
+        "id": "t247c96f2",
+        "ok": true,
+        "summary": "Cart: 1 item(s), total ₹231.",
+        "ms": 16
+       }
+      },
+      {
+       "event": "cart",
+       "data": {}
+      },
+      {
+       "event": "tool_start",
+       "data": {
+        "id": "td419fab8",
+        "name": "preview_order",
+        "summary": "max total ₹350 · avoid allergens dairy",
+        "args": {
+         "max_total": 350,
+         "avoid_allergens": [
+          "dairy"
+         ]
+        }
+       }
+      },
+      {
+       "event": "tool_end",
+       "data": {
+        "id": "td419fab8",
+        "ok": true,
+        "summary": "Preview from Chaat Darbar 34: 1× Lemon Rice (Large) ₹231. Total ₹231, about 38 min, to City Centre (Abids), Hyderabad. Show this preview to ",
+        "ms": 9
+       }
+      },
+      {
+       "event": "preview",
+       "data": {
+        "preview": {
+         "confirmation_id": "cnf_5cdpBceNL2ZZ795s0ZbNJg",
+         "expires_at": "2026-12-25T14:01:35.540Z",
+         "expires_in_seconds": 300,
+         "restaurant": {
+          "id": "R034",
+          "name": "Chaat Darbar 34"
+         },
+         "items": [
+          {
+           "dish_id": "D0845",
+           "name": "Lemon Rice (Large)",
+           "veg_type": "veg",
+           "spice_level": 0,
+           "allergens": [
+            "peanut"
+           ],
+           "price": 231,
+           "quantity": 1,
+           "line_total": 231,
+           "image_url": "http://localhost:3100/dishes/lemon-rice.webp"
+          }
+         ],
+         "total": 231,
+         "eta_minutes": 38,
+         "delivery_address": "City Centre (Abids), Hyderabad",
+         "warnings": [],
+         "requires_second_confirmation": false,
+         "next_step": "Show this preview to the user. Only after they say yes, call place_order with this confirmation_id."
+        }
+       }
+      },
+      {
+       "event": "text",
+       "data": {
+        "delta": "Added 1 × **Lemon Rice (Large)** from Chaat Darbar 34. Total ₹231, about 38 min. Shall I place it?"
+       }
+      },
+      {
+       "event": "done",
+       "data": {
+        "usage": {
+         "input": 0,
+         "output": 0,
+         "thoughts": 0
+        },
+        "tool_calls": 2,
+        "ms": 76,
+        "llm_ms": [],
+        "model": "none (picked in code)"
+       }
+      }
+     ]
+    }
+   ],
+   "ms": 2648
+  }
+ ]
+}

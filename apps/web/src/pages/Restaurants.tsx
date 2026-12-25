@@ -23,7 +23,9 @@ export function Restaurants() {
     if (applied) q.set('query', applied);
     setData(null);
     setError('');
-    api<SearchResult>(`/restaurants?${q}`).then(setData).catch((e) => setError(errorMessage(e)));
+    let current = true; // a slower, older request must not overwrite the newer one
+    api<SearchResult>(`/restaurants?${q}`).then((d) => { if (current) setData(d); }).catch((e) => { if (current) setError(errorMessage(e)); });
+    return () => { current = false; };
   }, [cuisine, applied, openOnly]);
 
   const submit = (e: FormEvent) => { e.preventDefault(); setApplied(query.trim()); };

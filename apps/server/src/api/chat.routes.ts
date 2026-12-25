@@ -41,6 +41,9 @@ chatRouter.post('/chat', requireUser, chatLimiter, async (req, res) => {
   if (!llm) throw new AppError('LLM_UNAVAILABLE', 'Genie is not configured on this server (missing GEMINI_API_KEY).');
   const user = currentUser(req);
   const conversation = getConversation(user.id, input.conversation_id);
+  // One turn at a time per conversation: two at once would interleave its history and its yes count.
+  if (conversation.busy) throw new AppError('RATE_LIMITED', 'Genie is still answering your last message. Wait for it to finish.');
+  conversation.busy = true;
 
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   const abort = new AbortController();
@@ -56,6 +59,7 @@ chatRouter.post('/chat', requireUser, chatLimiter, async (req, res) => {
     if (!abort.signal.aborted) console.error('Genie turn failed:', err);
     send({ type: 'error', message: friendly(err) });
   } finally {
+    conversation.busy = false;
     res.end();
   }
 });

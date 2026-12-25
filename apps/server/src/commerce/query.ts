@@ -142,9 +142,9 @@ export function interpretQuery(query: string | undefined, catalog: Catalog): { t
       ignored.push(raw);
     } else if (vocab.words.has(raw)) {
       tokens.push(raw);
-    } else if (SYNONYMS[raw]) {
-      tokens.push(SYNONYMS[raw]);
-      corrections.push({ from: raw, to: SYNONYMS[raw] });
+    } else if (Object.hasOwn(SYNONYMS, raw)) {
+      tokens.push(SYNONYMS[raw]!);
+      corrections.push({ from: raw, to: SYNONYMS[raw]! });
     } else if (FILLER.has(raw)) {
       ignored.push(raw);
     } else {

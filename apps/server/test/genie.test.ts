@@ -60,6 +60,84 @@ const placed = (evs: Ev[]) => evs.some((e) => e.event === 'order');
 
 afterAll(() => setLlm(undefined));
 
+describe('the order gate (found by code review)', () => {
+  it('a yes cannot place an order whose preview the user has not seen yet', async () => {
+    // The user says yes to a suggestion; the model tries to add, preview AND place in that same turn.
+    const dish = findDish((d, r) => r.city === 'Bengaluru' && r.is_open && d.veg_type === 'veg' && d.price < 400);
+    const llm = scripted([
+      () => [call('add_to_cart', { dish_id: dish.id, quantity: 1 })],
+      () => [call('preview_order')],
+      () => [call('place_order')],
+      () => [say('Here is your preview. Shall I place it?')],
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const r = await chat(token, 'yes, add it');
+    expect(placed(r.events)).toBe(false);
+    expect(toolEnds(r.events).at(-1)).toMatchObject({ ok: false, code: 'USER_CONFIRMATION_REQUIRED' });
+    expect((await request(app).get('/api/orders').set(bearer(token))).body.orders).toHaveLength(0);
+    // the next turn's plain yes places it
+    const yes = await chat(token, 'yes', r.cid);
+    expect(placed(yes.events)).toBe(true);
+  });
+
+  it('a yes to a different question does not place the order (second review)', async () => {
+    const dish = findDish((d, r) => r.city === 'Bengaluru' && r.is_open && d.veg_type === 'veg' && d.price < 400);
+    const llm = scripted([
+      () => [call('add_to_cart', { dish_id: dish.id, quantity: 1 })],
+      () => [call('preview_order')],
+      () => [say('Shall I place it?')],
+      () => [say('That dessert is from another restaurant. Shall I replace your cart?')], // a different question
+      () => [call('place_order')],                                                     // "yes" to THAT question
+      () => [call('preview_order')],
+      () => [say('Here is your order again. Shall I place it?')],
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const first = await chat(token, `add ${dish.name}`);
+    await chat(token, 'what desserts do they have nearby', first.cid);
+    const yes = await chat(token, 'yes', first.cid);
+    expect(placed(yes.events)).toBe(false);
+    expect(toolEnds(yes.events)[0]).toMatchObject({ ok: false, code: 'USER_CONFIRMATION_REQUIRED' });
+    expect((await request(app).get('/api/orders').set(bearer(token))).body.orders).toHaveLength(0);
+    // a yes straight after the fresh preview does place it
+    const again = await chat(token, 'yes', first.cid);
+    expect(placed(again.events)).toBe(true);
+  });
+
+  it('"ok bye" and "ok remove it" after a preview do not place the order', async () => {
+    const dish = findDish((d, r) => r.city === 'Bengaluru' && r.is_open && d.veg_type === 'veg' && d.price < 400);
+    const llm = scripted([
+      () => [call('add_to_cart', { dish_id: dish.id, quantity: 1 })],
+      () => [call('preview_order')],
+      () => [say('Shall I place it?')],
+      () => [call('place_order')],            // the model wrongly tries on "ok bye"
+      () => [say('Okay, bye!')],
+      () => [call('place_order')],            // and again on "ok remove it"
+      () => [say('What should I remove?')],
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const first = await chat(token, `add ${dish.name}`);
+    for (const msg of ['ok bye', 'ok remove it']) {
+      const r = await chat(token, msg, first.cid);
+      expect(placed(r.events), msg).toBe(false);
+    }
+    expect((await request(app).get('/api/orders').set(bearer(token))).body.orders).toHaveLength(0);
+  });
+
+  it('cancelling an order or emptying the cart needs the user to ask', async () => {
+    const dish = findDish((d, r) => r.city === 'Bengaluru' && r.is_open && d.veg_type === 'veg' && d.price < 400);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    await request(app).post('/api/cart/items').set(bearer(token)).send({ dish_id: dish.id, quantity: 1 });
+    const llm = scripted([() => [call('clear_cart')], () => [say('Here are some ideas.')]]);
+    setLlm(llm);
+    const r = await chat(token, 'show me something spicy');
+    expect(toolEnds(r.events)[0]).toMatchObject({ ok: false, code: 'USER_CHOICE_REQUIRED' });
+    expect((await request(app).get('/api/cart').set(bearer(token))).body.item_count).toBe(1);
+  });
+});
+
 describe('grounding: replies name only what the tools returned', () => {
   it('if Genie invents a dish again after the retry, the reply is written from real results instead', async () => {
     const llm = scripted([
@@ -193,7 +271,11 @@ describe('stated-limit parsing', () => {
     expect(pickFromShown('the first one please', 3)).toMatchObject({ index: 0, quantity: 1 });
     expect(pickFromShown('pehla wala daal do', 3)).toMatchObject({ index: 0, quantity: 1 });
     expect(pickFromShown('add 2 of the second', 3)).toMatchObject({ index: 1, quantity: 2 });
-    expect(pickFromShown('3', 3)).toMatchObject({ index: 2, quantity: 1 });
+    expect(pickFromShown('option 3', 3)).toMatchObject({ index: 2, quantity: 1 });
+    expect(pickFromShown('#2 please', 3)).toMatchObject({ index: 1, quantity: 1 });
+    expect(pickFromShown("I'll take the second one", 3)).toMatchObject({ index: 1, quantity: 1 });
+    // found by code review: a sentence that only mentions an ordinal, or a bare number, is not a pick
+    for (const n of ['3', '2', 'the first one was too spicy', 'is the second one spicy', 'tell me about the first one', 'first tell me the price', 'last time I ordered biryani', 'same as last time', 'not the second', 'the first one and a naan']) expect(pickFromShown(n, 3), n).toBeNull();
     expect(pickFromShown('the last one', 4)).toMatchObject({ index: 3, quantity: 1 });
     // anything more goes to the model
     for (const n of ['the first one but less spicy', 'is the first one spicy?', 'show me other options', 'not the first one', 'fourth', 'top rated']) expect(pickFromShown(n, 3), n).toBeNull();
@@ -211,6 +293,60 @@ describe('stated-limit parsing', () => {
     expect(unknownNames('Try **Paneer Butter Masala (Combo)** or **1 × Paneer Butter Masala**', known)).toEqual([]);
     expect(unknownNames('How about **Chicken Chettinad** or **Meghana Foods**?', known)).toEqual(['Chicken Chettinad', 'Meghana Foods']);
     expect(unknownNames("I couldn't find **Spice House 7**", known, 'order from Spice House 7')).toEqual([]);
+  });
+
+  it('a yes must be the whole message, however it starts (found by code review)', () => {
+    // each of these used to place the order because it starts with a yes-word
+    for (const n of ['ok bye', 'ok never mind', 'ok remove the naan', 'ok how long will it take', 'ok nope', 'haan ek minute', "yes if it's under 300", 'ok the second one', 'yes and add a coke', 'ok cancel it', 'sure, what is the total', 'ok later', 'yes?', 'ok stop', 'okay forget it']) {
+      expect(isAffirmative(n), n).toBe(false);
+    }
+    for (const y of ['yes', 'ok', 'okay', 'yes please', 'ok thanks', 'yes, place it', 'sure go ahead', 'ok place the order', 'haan ji', 'theek hai', 'yes yes', 'Perfect, do it!', 'ok genie place it', 'alright']) {
+      expect(isAffirmative(y), y).toBe(true);
+    }
+  });
+
+  it('second review: yes, allergen lists and picks, neither too loose nor too strict', () => {
+    // not a yes
+    for (const n of ['ji', 'thanks ji', 'good ji', 'ha ha', 'ha ha nice', 'done', 'perfect', 'karo', 'chalo', 'great', 'k k', 'ok no', 'ji nahi', 'go ahead and cancel', 'yes\ncancel that', 'place it tomorrow', 'haan nahi']) expect(isAffirmative(n), JSON.stringify(n)).toBe(false);
+    // natural yeses
+    for (const y of ['confirm the order', 'confirm order', 'yes confirm the order', 'yes 👍', 'ok 🙂', 'yes :)', 'yes sir', 'yes do that', 'sure thing', 'go ahead and order', "yes I'm sure", 'haan ji', 'ji haan', 'done, place it', 'perfect yes']) expect(isAffirmative(y), y).toBe(true);
+    // allergen lists
+    expect(parseLimits('no peanuts please and no dairy').allergens).toEqual(['dairy', 'peanut']);
+    expect(parseLimits('no peanuts and I am allergic to eggs').allergens).toEqual(['peanut', 'egg']);
+    expect(parseLimits('allergic to all nuts').allergens).toEqual(['peanut', 'tree_nut']);
+    expect(parseLimits('allergic to both peanuts and eggs').allergens).toEqual(['peanut', 'egg']);
+    expect(parseLimits('avoid anything with peanuts').allergens).toEqual(['peanut']);
+    expect(parseLimits('no peanuts, tree nuts, dairy, eggs, gluten, soy or shellfish').allergens).toHaveLength(7);
+    expect(parseLimits('no thanks, I am fine with egg').allergens).toBeUndefined();
+    expect(parseLimits('no I am having egg biryani today').allergens).toBeUndefined();
+    // picks
+    for (const n of ['one second', 'one second please', 'ek second', 'do the first one', 'ok do the first', 'no, 2']) expect(pickFromShown(n, 3), n).toBeNull();
+    expect(pickFromShown('add 2 of the second', 3)).toMatchObject({ index: 1, quantity: 2, explicit: true });
+    expect(pickFromShown('no. 2', 3)).toMatchObject({ index: 1 });
+    // ordering phrased as a question is still an order
+    for (const y of ['can I order a masala dosa', 'order the paneer tikka, how long will it take', 'where is my order? repeat it']) expect(wantsCartChange(y), y).toBe(true);
+    for (const q of ['where is my order', 'what can I order under 200', 'track my order']) expect(wantsCartChange(q), q).toBe(false);
+    // bold labels vs invented dishes
+    const known = new Set(['paneer butter masala']);
+    expect(unknownNames('**Total ₹228** for **Paneer Butter Masala**. **Order placed!** **Note:** enjoy', known)).toEqual([]);
+    expect(unknownNames('Try **Chicken Chettinad:** spicy, or **Malabar Fish Curry (₹320)**, **Veg Manchurian**, **Spicy Chicken Wings**', known)).toEqual(['Chicken Chettinad:', 'Malabar Fish Curry (₹320)', 'Veg Manchurian', 'Spicy Chicken Wings']);
+  });
+
+  it('reads budgets, allergens and quantities only where they are meant (found by code review)', () => {
+    expect(parseLimits('something within 60 minutes').maxTotal).toBeUndefined();
+    expect(parseLimits('under 90 minutes please').maxTotal).toBeUndefined();
+    expect(parseLimits('under 300 in 30 minutes').maxTotal).toBe(300);
+    expect(parseLimits('budget 450').maxTotal).toBe(450);
+    expect(parseLimits('no I want butter chicken').allergens).toBeUndefined();
+    expect(parseLimits('I have no idea, maybe egg biryani').allergens).toBeUndefined();
+    expect(parseLimits('no peanuts or dairy please').allergens).toEqual(['dairy', 'peanut']);
+    expect(parseLimits('without tree nuts').allergens).toEqual(['tree_nut']);
+    expect(parseLimits('allergic to shellfish and eggs').allergens).toEqual(['egg', 'shellfish']);
+    for (const n of ['suggest 3 spicy dishes', 'show me 2 options', 'top 5 biryanis', 'deliver by 9 please', 'give me 3 good options']) expect(requestedQuantity(n), n).toBeUndefined();
+    expect(requestedQuantity('order 10 paneer biryanis for the office')).toBe(10);
+    expect(requestedQuantity('2 masala dosas please')).toBe(2);
+    for (const q of ['where is my order', 'what can I order under 200', 'track my order', 'how long will my order take']) expect(wantsCartChange(q), q).toBe(false);
+    for (const y of ['add a masala dosa', 'order 2 vada pav', 'get me the paneer one']) expect(wantsCartChange(y), y).toBe(true);
   });
 
   it('notices Hinglish, to answer in the same language', () => {
@@ -237,6 +373,10 @@ describe('stated-limit parsing', () => {
     expect(uncheckedAllergies("I'm allergic to sesame")).toEqual(['sesame']);
     expect(uncheckedAllergies('I have a mustard allergy, show me dosa')).toEqual(['mustard']);
     expect(uncheckedAllergies('allergic to sesame and mushrooms, something spicy')).toEqual(['sesame', 'mushrooms']);
+    // the list ends where the question begins
+    expect(uncheckedAllergies('I am allergic to sesame, what do you suggest for dinner under 400?')).toEqual(['sesame']);
+    expect(uncheckedAllergies('allergic to mustard and sesame, can you show me something light')).toEqual(['mustard', 'sesame']);
+    expect(uncheckedAllergies("I can't eat mushrooms. Which biryani is good?")).toEqual(['mushrooms']);
     expect(uncheckedAllergies('lactose intolerance')).toEqual([]);
     expect(uncheckedAllergies('I am allergic to peanuts and shellfish')).toEqual([]);
     expect(uncheckedAllergies('allergic to nuts')).toEqual([]);
@@ -331,14 +471,21 @@ describe('Genie chat endpoint', () => {
     r = await chat(token, 'yes but wait', r.cid);
     expect(toolEnds(r.events)[0]).toMatchObject({ code: 'USER_CONFIRMATION_REQUIRED' });
 
-    // Turn 4: a clear yes. The model passes a made-up id; the server uses the real preview.
+    // Turn 4: a yes after that exchange may be answering "what should I change?", not the order:
+    // it is not placed; Genie has to show the order again first.
+    setLlm(scripted([() => [call('place_order', { confirmation_id: 'cnf_made_up' })], () => [call('preview_order')], () => [say('Here it is again. Shall I place it?')]]));
+    r = await chat(token, 'yes', r.cid);
+    expect(toolEnds(r.events)[0]).toMatchObject({ ok: false, code: 'USER_CONFIRMATION_REQUIRED' });
+    expect(placed(r.events)).toBe(false);
+
+    // Turn 5: a clear yes straight after the preview. The model passes a made-up id; the server uses the real preview.
     setLlm(scripted([() => [call('place_order', { confirmation_id: 'cnf_made_up' })], () => [say('Placed!')]]));
     r = await chat(token, 'yes', r.cid);
     expect(placed(r.events)).toBe(true);
     expect(r.events.find((e) => e.event === 'order')!.data.order.status).toBe('PLACED');
     expect(r.events.some((e) => e.event === 'cart')).toBe(true);
 
-    // Turn 5: another "yes" cannot place it twice.
+    // Turn 6: another "yes" cannot place it twice.
     setLlm(scripted([() => [call('place_order', {})], () => [say('Already placed.')]]));
     r = await chat(token, 'yes', r.cid);
     expect(toolEnds(r.events)[0]).toMatchObject({ code: 'PREVIEW_REQUIRED' });

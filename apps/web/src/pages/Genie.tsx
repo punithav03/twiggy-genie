@@ -35,13 +35,16 @@ const HELD = new Set(['USER_CONFIRMATION_REQUIRED', 'SECOND_CONFIRMATION_REQUIRE
 let seq = 0;
 const nextId = () => `i${++seq}`;
 
+/** The chat is kept while you look at Restaurants, Orders or your profile and come back (per signed-in user). */
+const kept = new Map<string, { items: unknown[]; conv?: string }>();
+
 function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 /** Suggestions made for this person: time of day, diet, allergies, and what they ordered before. */
-function suggestionsFor(user: User, lastDish: string | null): Array<{ icon: IconName; text: string }> {
+function suggestionsFor(user: User, lastDish: string | null, habit = false): Array<{ icon: IconName; text: string }> {
   const h = new Date().getHours();
   const meal: { icon: IconName; text: string } =
     h >= 5 && h < 11 ? { icon: 'clock', text: 'A South Indian breakfast, under ₹200' }
@@ -55,7 +58,7 @@ function suggestionsFor(user: User, lastDish: string | null): Array<{ icon: Icon
     nonveg: 'Chettinad chicken, extra spicy',
   };
   const out: Array<{ icon: IconName; text: string }> = [];
-  if (lastDish) out.push({ icon: 'receipt', text: `My usual: ${lastDish}` });
+  if (lastDish) out.push({ icon: 'receipt', text: habit ? `My usual: ${lastDish}` : `Order ${lastDish} again` });
   out.push(meal, { icon: 'flame', text: byDiet[user.diet] });
   out.push(user.allergens.length ? { icon: 'shield', text: `Something sweet, ${user.allergens.map((a) => ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a)[0]}-free` } : { icon: 'star', text: 'Something sweet' });
   out.push({ icon: 'spark', text: 'Healthy and quick, in 30 minutes' });
@@ -138,12 +141,17 @@ export function Genie() {
   const { refresh, cart, panelOpen } = useCart();
   const { notify, open } = useTracker();
   const speak = useSpeak();
+  const speakRef = useRef(speak);
+  speakRef.current = speak;
+  const listenState = useRef<'idle' | 'listening' | 'sending'>('idle');
   const voiceTurn = useRef(false);
   const [params, setParams] = useSearchParams();
-  const [items, setItems] = useState<Item[]>([]);
+  const [items, setItems] = useState<Item[]>(() => (kept.get(user?.id ?? '')?.items as Item[] | undefined)?.map((x) => (x.kind === 'bot' && x.streaming ? { ...x, streaming: false } : x)) ?? []);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [lastDish, setLastDish] = useState<string | null>(null);
+  // The same "usual" Genie uses: the dish this user has ordered most often. Null for a new user.
+  const [usual, setUsual] = useState<(Dish & { times: number; restaurant_open?: boolean }) | null>(null);
+  const lastDish = usual ? dishBaseName(usual.name) : null;
   const [popular, setPopular] = useState<Dish[]>([]);
   const [nearby, setNearby] = useState<SearchResult['results']>([]);
   const [sheet, setSheet] = useState<Dish | null>(null); // the dish being chosen (asks how many)
@@ -151,17 +159,21 @@ export function Genie() {
   const askRef = useRef<HTMLDivElement>(null);
   const landRef = useRef<HTMLElement>(null);
   const [weather, setWeather] = useState<{ text: string; icon: IconName } | null>(null);
-  const conv = useRef<string | undefined>(undefined);
+  const conv = useRef<string | undefined>(kept.get(user?.id ?? '')?.conv);
+  useEffect(() => { if (user?.id) kept.set(user.id, { items, conv: conv.current }); }, [items, user?.id]);
+  // Leaving the page stops the reply that is still coming, and Genie's voice with it.
+  const alive = useRef(true);
+  const stream = useRef<AbortController | null>(null);
+  const sending = useRef(false);
+  const reviewing = useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; stream.current?.abort(); }; }, []);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const started = items.length > 0;
 
   // Personal touches for the start screen: last order and a few popular dishes nearby.
   useEffect(() => {
-    api<{ orders: Order[] }>('/orders').then((r) => {
-      const last = r.orders.find((o) => o.status !== 'CANCELLED');
-      if (last?.items[0]) setLastDish(dishBaseName(last.items[0].name));
-    }).catch(() => undefined);
+    api<{ usual: (Dish & { times: number; restaurant_open?: boolean }) | null }>('/usual').then((r) => setUsual(r.usual)).catch(() => undefined);
     api<{ weather: { suggestion: { text: string; icon: IconName } | null } | null }>('/weather')
       .then((r) => setWeather(r.weather?.suggestion ?? null))
       .catch(() => undefined);
@@ -180,7 +192,21 @@ export function Genie() {
   }, []);
 
   useEffect(() => { if (started) log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [items, started]);
-  useEffect(() => { box.current?.focus(); }, [started]);
+  // The box is disabled while Genie answers, which drops focus: give it back when the reply is done.
+  // Not on touch screens (it would raise the keyboard after every reply) and not behind an open dialog.
+  useEffect(() => {
+    if (busy || document.querySelector('[role=dialog][aria-modal=true]') || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    box.current?.focus({ preventScroll: true });
+  }, [started, busy]);
+
+  // Back to the home screen with a fresh chat (the Home button, or the logo / Genie tab while here).
+  const goHome = useCallback(() => {
+    stream.current?.abort(); speakRef.current.stop();
+    conv.current = undefined; sending.current = false;
+    if (user?.id) kept.delete(user.id);
+    transition(() => { setItems([]); setBusy(false); setInput(''); });
+  }, [user?.id]);
+  useEffect(() => { window.addEventListener('twiggy:home', goHome); return () => window.removeEventListener('twiggy:home', goHome); }, [goHome]);
 
   // Home: as the Ask Genie box scrolls away it docks into the header as a search pill. The
   // transition follows the scroll itself (--dock goes 0 → 1), so it is as smooth as the finger.
@@ -220,8 +246,11 @@ export function Genie() {
 
   const send = useCallback(async (text: string) => {
     const message = text.trim();
-    if (!message || busy) return;
-    speak.stop(); // a new message from you is the one thing that interrupts Genie
+    if (!message || busy || sending.current) return; // the ref closes the gap before `busy` is set
+    sending.current = true;
+    speakRef.current.stop(); // a new message from you is the one thing that interrupts Genie
+    const ctl = new AbortController(); // this reply's own handle: "Home" may replace stream.current meanwhile
+    stream.current = ctl;
     const first = { id: nextId(), kind: 'user' as const, text: message };
     transition(() => { setInput(''); setBusy(true); setItems((xs) => [...xs, first]); });
     let botId: string | null = null;
@@ -229,6 +258,7 @@ export function Genie() {
     let shownDishes: Dish[] = [];
     try {
       await streamChat({ message, conversation_id: conv.current }, (e) => {
+        if (!alive.current) return;
         switch (e.type) {
           case 'meta': conv.current = e.conversation_id; break;
           case 'text':
@@ -245,15 +275,21 @@ export function Genie() {
           case 'error': push({ id: nextId(), kind: 'notice', text: e.message }); break;
           default: break;
         }
-      });
+      }, ctl.signal);
     } catch (e) {
-      push({ id: nextId(), kind: 'notice', text: errorMessage(e) });
+      // Stopped on purpose (Home, or leaving the page): not an error to show.
+      if (alive.current && !ctl.signal.aborted) push({ id: nextId(), kind: 'notice', text: errorMessage(e) });
     } finally {
+      sending.current = false;
+      voiceTurn.current = voiceTurn.current && !ctl.signal.aborted;
+      if (ctl.signal.aborted) { void refresh(); return; } // nothing to finish or read aloud
       setItems((xs) => xs.map((x) => (x.kind === 'bot' && x.streaming ? { ...x, streaming: false } : x)));
       setBusy(false);
       void refresh();
       // Speech out, short: when voice replies are on, or the question was spoken.
-      if (reply && (speak.on || voiceTurn.current)) speak.say(spokenReply(reply));
+      sending.current = false;
+      // Read with the settings as they are NOW (voice switched on, or changed, while Genie was answering).
+      if (alive.current && reply && (speakRef.current.on || voiceTurn.current)) speakRef.current.say(spokenReply(reply));
       voiceTurn.current = false;
     }
   }, [busy, refresh, notify, speak]);
@@ -262,14 +298,19 @@ export function Genie() {
   const sendRef = useRef(send);
   sendRef.current = send;
   const listen = useListen(useCallback((t: string) => { voiceTurn.current = true; void sendRef.current(t); }, []));
+  listenState.current = listen.state;
+  // Starting the mic silences Genie through the same path as Stop, so the "speaking" pill never sticks.
+  const startListening = useCallback(() => { speakRef.current.stop(); listen.clearError(); listen.start(); }, [listen]);
 
   const review = useCallback(async () => {
+    if (reviewing.current) return; // a double click makes one preview, not two
+    reviewing.current = true;
     try {
       const preview = await api<Preview>('/orders/preview', { method: 'POST' });
       transition(() => push({ id: nextId(), kind: 'preview', preview }));
     } catch (e) {
       transition(() => push({ id: nextId(), kind: 'notice', text: errorMessage(e) }));
-    }
+    } finally { reviewing.current = false; }
   }, []);
 
   // "Review order" in the cart panel lands here with ?review=1.
@@ -280,11 +321,10 @@ export function Genie() {
   }, [params, setParams, review]);
 
   // A status pushed by the server becomes a Genie message in the chat (G3).
-  const speakRef = useRef(speak);
-  speakRef.current = speak;
   const onStatus = useCallback((order: Order) => {
     setItems((xs) => [...xs, { id: nextId(), kind: 'status', order }]);
-    if (speakRef.current.on) speakRef.current.say(spokenReply(statusLine(order).text)); // queued: never cuts a reply being read
+    // queued: never cuts a reply being read; and not spoken into an open microphone
+    if (speakRef.current.on && listenState.current === 'idle') speakRef.current.say(spokenReply(statusLine(order).text));
   }, []);
 
   const placed = useCallback((order: Order) => {
@@ -308,7 +348,7 @@ export function Genie() {
         )}
         {/* One round button: the mic while the box is empty, Send once there is text. */}
         {listen.supported && !input.trim() && !busy ? (
-          <button className="iconbtn send mic-main" type="button" aria-label="Speak your order" title="Speak your order (English or Hinglish)" onClick={() => { listen.clearError(); listen.start(); }}>
+          <button className="iconbtn send mic-main" type="button" aria-label="Speak your order" title="Speak your order (English or Hinglish)" onClick={startListening}>
             <Icon name="mic" />
           </button>
         ) : (
@@ -334,7 +374,7 @@ export function Genie() {
           <button type="button" className="ask-go" onClick={() => { landRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => box.current?.focus({ preventScroll: true }), 420); }}>
             <Icon name="search" /><span>Ask Genie what you’re craving…</span>
           </button>
-          {listen.supported && <button type="button" className="ask-mic" aria-label="Speak your order from the header" onClick={() => { listen.clearError(); listen.start(); }}><Icon name="mic" /></button>}
+          {listen.supported && <button type="button" className="ask-mic" aria-label="Speak your order from the header" onClick={startListening}><Icon name="mic" /></button>}
         </div>,
         slot,
       )}
@@ -353,21 +393,22 @@ export function Genie() {
               {user && (
                 <div className="land-sugg" aria-label="Suggestions">
                   {weather && <button className="sugg-chip weather" type="button" disabled={busy} onClick={() => void send(weather.text)}><Icon name={weather.icon} />{weather.text}</button>}
-                  {suggestionsFor(user, lastDish).slice(0, weather ? 2 : 3).map((s) => (
+                  {suggestionsFor(user, lastDish, (usual?.times ?? 0) >= 2).slice(0, weather ? 2 : 3).map((s) => (
                     <button key={s.text} className="sugg-chip" type="button" disabled={busy} onClick={() => void send(s.text)}><Icon name={s.icon} />{s.text}</button>
                   ))}
                 </div>
               )}
               </div>
               {(() => {
-                const pick = popular.find((d) => dishBaseName(d.name) === lastDish) ?? popular[0];
+                // A returning user sees their real usual; a new user sees a popular dish, labelled as such.
+                const pick = usual ?? popular[0];
                 if (!pick) return null;
-                const usual = dishBaseName(pick.name) === lastDish;
                 return (
                   <button type="button" className="hh-photo" disabled={busy} onClick={() => setSheet(pick)}>
                     <DishImage name={pick.name} src={pick.image_url} />
                     <span className="hh-tag">
-                      <small>{usual ? 'Your usual' : 'Loved near you'}</small>
+                      {/* one order is not a habit yet: it is "your usual" from the second time */}
+                      <small>{!usual ? 'Loved near you' : usual.times >= 2 ? `Your usual · ordered ${usual.times} times` : 'Your last order'}</small>
                       <b>{dishBaseName(pick.name)}</b>
                       <span>{pick.restaurant_name} · ₹{pick.price}</span>
                     </span>
@@ -425,6 +466,7 @@ export function Genie() {
           <>
             <div className="log2" ref={log} aria-live="polite">
               <div className="log-inner">
+                <button type="button" className="home-back" onClick={goHome}><Icon name="back" />Home · new chat</button>
                 {groupSteps(items).map((it, idx, all) => {
                   if (Array.isArray(it)) {
                     // Genie's steps for this reply as one line; "active" while it is still working on them.

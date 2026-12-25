@@ -19,7 +19,8 @@ export type AddToCartInput = z.input<typeof AddToCartInput>;
 
 export const UpdateCartItemInput = z.object({
   dish_id: z.string().trim().toUpperCase(),
-  quantity: z.coerce.number().int().min(0).max(MAX_QUANTITY_PER_DISH).describe('0 removes the item'),
+  // A missing or null quantity is an error, not a silent delete (null would coerce to 0).
+  quantity: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().min(0).max(MAX_QUANTITY_PER_DISH)).describe('0 removes the item'),
 });
 export type UpdateCartItemInput = z.input<typeof UpdateCartItemInput>;
 

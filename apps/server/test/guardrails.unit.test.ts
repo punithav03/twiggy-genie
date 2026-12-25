@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeAllergens, normalizeCity, normalizeDiet } from '@twiggy/shared';
+import { normalizeAllergens, normalizeCity, normalizeDiet, unknownAllergenWords } from '@twiggy/shared';
 import { etaMinutes, haversineKm, median, travelMinutes } from '../src/commerce/eta';
 import { looksLikeInstruction, sanitizeUntrustedText } from '../src/guardrails/injection';
 import { allergenConflicts, checkDishSafety, dietAllows } from '../src/guardrails/rules';
@@ -114,5 +114,25 @@ describe('ETA (PRD 6.3)', () => {
     expect(median([30, 10, 20])).toBe(20);
     expect(median([10, 20])).toBe(15);
     expect(median([])).toBe(0);
+  });
+});
+
+describe('allergen and diet words: any reasonable spelling (found by code review)', () => {
+  it('maps plurals, underscores, hyphens, case and "allergy" suffixes', () => {
+    for (const w of ['tree_nut', 'tree_nuts', 'Tree-Nuts', 'treenuts', 'tree nuts', 'TREE NUT allergy', 'cashews', 'almond']) expect(normalizeAllergens([w]), w).toEqual(['tree_nut']);
+    for (const w of ['peanut', 'Peanuts', 'ground nut', 'groundnuts', 'no peanuts']) expect(normalizeAllergens([w]), w).toEqual(['peanut']);
+    for (const w of ['shellfish', 'shell fish', 'Shell-Fish', 'prawns', 'seafood', 'shrimps']) expect(normalizeAllergens([w]), w).toEqual(['shellfish']);
+    for (const w of ['dairy', 'milk', 'milk products', 'lactose intolerance', 'Dairy-Free']) expect(normalizeAllergens([w]), w).toEqual(['dairy']);
+    for (const w of ['eggs', 'Egg', 'egg allergy']) expect(normalizeAllergens([w]), w).toEqual(['egg']);
+    for (const w of ['gluten', 'wheat', 'gluten-free']) expect(normalizeAllergens([w]), w).toEqual(['gluten']);
+    for (const w of ['soy', 'soya', 'soybeans', 'soy sauce']) expect(normalizeAllergens([w]), w).toEqual(['soy']);
+    expect(normalizeAllergens(['nuts'])).toEqual(['peanut', 'tree_nut']);
+  });
+  it('never matches inherited object keys, and reports words it cannot check', () => {
+    for (const w of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) expect(normalizeAllergens([w]), w).toEqual([]);
+    expect(unknownAllergenWords(['peanut', 'sesame', 'constructor'])).toEqual(['sesame', 'constructor']);
+    expect(normalizeDiet('constructor')).toBeUndefined();
+    expect(normalizeDiet('Non_Veg')).toBe('nonveg');
+    expect(normalizeDiet('NON-VEG')).toBe('nonveg');
   });
 });

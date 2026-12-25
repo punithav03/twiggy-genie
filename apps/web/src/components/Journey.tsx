@@ -69,7 +69,12 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
   // Pushed by the server (SSE) the moment the order changes; polls only if streaming fails.
   useEffect(() => {
     if (final) return;
-    return subscribe(`/api/orders/${order.order_id}/stream`, `/orders/${order.order_id}`, setOrder);
+    return subscribe(`/api/orders/${order.order_id}/stream`, `/orders/${order.order_id}`, (o) => {
+      fromStream.current = true;
+      // Seen live before the end (even if only in its last stage): the delivery is worth a small celebration.
+      if (o.status !== 'DELIVERED' && o.status !== 'CANCELLED') watchedLive.current = true;
+      setOrder(o);
+    });
   }, [order.order_id, final]);
 
   const cancel = async () => {
@@ -80,9 +85,14 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
 
   // Confetti once, at the moment this order is delivered while you watch (not when reopening an old order).
   const before = useRef(order.status);
+  const fromStream = useRef(false);
+  const watchedLive = useRef(false);
   const [celebrate, setCelebrate] = useState(false);
   useEffect(() => {
-    if (before.current !== 'DELIVERED' && order.status === 'DELIVERED') setCelebrate(true);
+    // Only when the delivery happens while you watch: opening an old order from a stale snapshot
+    // (it jumps straight to Delivered) is not a moment to celebrate.
+    if (before.current !== 'DELIVERED' && order.status === 'DELIVERED' && watchedLive.current) setCelebrate(true);
+    if (order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && fromStream.current) watchedLive.current = true;
     before.current = order.status;
   }, [order.status]);
   // Progress glides for as long as the server takes to send the next update, so motion never steps.

@@ -40,7 +40,6 @@ export function useListen(onFinal: (t: string) => void) {
   const start = useCallback(() => {
     const R = recognitionClass();
     if (!R || rec.current) return;
-    if (canSpeak()) speechSynthesis.cancel(); // talking over Genie stops Genie
     setError('');
     setText('');
     finalText.current = '';
@@ -140,11 +139,14 @@ export function useSpeak() {
   // How many sentences are still to be spoken. Speech is a queue: a new message waits its turn
   // instead of cutting the one being read (an order update must not interrupt a reply).
   const pending = useRef(0);
-  const stop = useCallback(() => { pending.current = 0; if (canSpeak()) speechSynthesis.cancel(); setSpeaking(false); }, []);
+  // Chrome can drop the end event of an utterance nobody holds on to: keep them until they finish.
+  const live = useRef(new Set<SpeechSynthesisUtterance>());
+  const stop = useCallback(() => { pending.current = 0; live.current.clear(); if (canSpeak()) speechSynthesis.cancel(); setSpeaking(false); }, []);
 
-  const say = useCallback((text: string) => {
+  /** `useVoice` reads in that voice right away (the picker's preview), before the choice is saved. */
+  const say = useCallback((text: string, useVoice?: string) => {
     if (!canSpeak() || !text.trim()) return;
-    const voice = voices.find((v) => v.name === voiceName) ?? voices[0];
+    const voice = voices.find((v) => v.name === (useVoice ?? voiceName)) ?? voices[0];
     // One utterance per sentence: speech starts at once, pauses fall where a person would pause,
     // and Chrome never cuts a long utterance short.
     for (const sentence of sentencesOf(text)) {
@@ -153,7 +155,8 @@ export function useSpeak() {
       u.lang = voice?.lang ?? 'en-IN';
       u.rate = 0.98;
       u.pitch = 1;
-      const finished = () => { pending.current = Math.max(0, pending.current - 1); if (pending.current === 0) setSpeaking(false); };
+      const finished = () => { if (!live.current.delete(u)) return; pending.current = Math.max(0, pending.current - 1); if (pending.current === 0) setSpeaking(false); };
+      live.current.add(u);
       u.onend = finished;
       u.onerror = finished;
       pending.current++;
@@ -191,7 +194,7 @@ export function sentencesOf(text: string): string[] {
     if (endsSentence) { out.push(buf.trim()); buf = ''; }
   }
   if (buf.trim()) out.push(buf.trim());
-  return out.filter((x) => /[A-Za-z0-9]/.test(x));
+  return out.filter((x) => /[\p{L}\p{N}]/u.test(x)); // any script: Hindi in Devanagari is read too
 }
 
 /** For the ear: no markdown, no emoji; prices, times and lists said the way a person would say them. */
@@ -199,6 +202,8 @@ export function forSpeech(text: string): string {
   return text
     .replace(/\*\*/g, '')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    // bullets written inline (" * **Dish** … * **Dish**") become line breaks first
+    .replace(/\s+[*•]\s+(?=\S)/g, '\n- ')
     // each list item becomes its own sentence
     .replace(/^\s*(?:\d+[.)]|[-•*])\s+(.*?)[.;,]?\s*$/gm, '$1.')
     .replace(/(\d+)\s*[×x]\s+(?=[A-Za-z])/g, '$1 ') // "2 × Dosa" is "2 Dosa", not "2 times"

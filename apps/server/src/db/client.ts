@@ -21,6 +21,10 @@ export const pool = new pg.Pool({
   max: 10,
   ssl: useTls ? { rejectUnauthorized: true } : undefined,
 });
+// An idle connection dropped by the database (Neon restarts, network resets) must not crash the
+// server: without a listener, Node treats the pool's 'error' event as fatal.
+pool.on('error', (err) => console.warn('Database connection dropped; the pool will reconnect:', err.message));
+
 
 export const db = drizzle(pool, { schema });
 export type Db = typeof db;

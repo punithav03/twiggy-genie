@@ -9,6 +9,7 @@ import { Icon } from './Icon';
 export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { preview: Preview; onPlaced: (o: Order) => void; onRefresh: () => void; /** An order was placed after this preview (e.g. by saying yes in chat). */ closed?: boolean }) {
   const [left, setLeft] = useState(() => Math.max(0, Math.round((Date.parse(preview.expires_at) - Date.now()) / 1000)));
   const [armed, setArmed] = useState(false);
+  const [hold, setHold] = useState(false);
   const [ownState, setState] = useState<'idle' | 'placing' | 'placed'>('idle');
   const state = closed ? 'placed' : ownState;
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
@@ -20,7 +21,9 @@ export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { 
 
   const expired = left <= 0 && state !== 'placed';
   const place = async () => {
-    if (preview.requires_second_confirmation && !armed) { setArmed(true); return; }
+    // The second confirmation is a second decision: a double click must not count as both.
+    if (preview.requires_second_confirmation && !armed) { setArmed(true); setHold(true); setTimeout(() => setHold(false), 1200); return; }
+    if (hold) return;
     setState('placing');
     setError(null);
     try {
@@ -50,7 +53,7 @@ export function PreviewCard({ preview, onPlaced, onRefresh, closed = false }: { 
         {expired || error?.code === 'CART_CHANGED' || error?.code === 'CONFIRMATION_EXPIRED' ? (
           <button className="btn primary" type="button" onClick={onRefresh}>Refresh preview</button>
         ) : (
-          <button className={`btn primary pv-place ${state}`} type="button" disabled={state !== 'idle'} onClick={place}>
+          <button className={`btn primary pv-place ${state}`} type="button" disabled={state !== 'idle' || hold} onClick={place}>
             {state === 'placing' ? <><span className="spinner light" aria-hidden="true" />Placing your order…</>
               : state === 'placed' ? <span className="pv-done"><Icon name="check" />Order placed</span>
                 : armed ? 'Yes, place it' : <>Place order<span className="pv-amt">₹{preview.total}</span></>}

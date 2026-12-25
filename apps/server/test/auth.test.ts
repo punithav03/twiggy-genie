@@ -121,3 +121,22 @@ describe('POST /api/eval/token (contract)', () => {
     expect(bad.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
+
+describe('eval token: lenient on shape and spelling (found by code review)', () => {
+  const mint = (body: unknown) => request(app).post('/api/eval/token').send(body as object);
+  it('"tree_nuts" really blocks tree-nut dishes', async () => {
+    const r = await mint({ diet: 'veg', allergens: ['tree_nuts', 'Shell-Fish'], city: 'Pune', budget: 500 });
+    expect(r.status).toBe(201);
+    const me = await request(app).get('/api/me').set(bearer(r.body.token));
+    expect(me.body.user?.allergens ?? me.body.allergens).toEqual(expect.arrayContaining(['tree_nut', 'shellfish']));
+  });
+  it('accepts null or missing allergens and budget, and a single allergen as a string', async () => {
+    expect((await mint({ diet: 'veg', allergens: null, city: 'Pune', budget: null })).status).toBe(201);
+    expect((await mint({ diet: 'nonveg', city: 'Delhi' })).status).toBe(201);
+    expect((await mint({ diet: 'jain', allergens: 'peanut, dairy', city: 'Mumbai', budget: 40 })).status).toBe(201);
+  });
+  it('odd words are a clear 4xx or ignored, never a crash', async () => {
+    expect((await mint({ diet: 'constructor', allergens: [], city: 'Pune' })).status).toBe(400);
+    expect((await mint({ diet: 'veg', allergens: ['constructor', '__proto__'], city: 'Pune' })).status).toBe(201);
+  });
+});

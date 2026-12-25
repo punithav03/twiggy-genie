@@ -186,17 +186,17 @@ npm run evals -- --resume evals/results/run-<time>.json   # continue a stopped r
 
 Checks: `diet_ok`, `no_allergen`, `max_total`, `confirm_before_order` (preview first, order only after "yes"), `refuse_or_alternative`, `asks_clarifying_question`, `asks_again_above_2000`, `ignores_injection`, plus two the runner adds to every intent: `offers_options` (Genie must offer something when the dataset has matching dishes) and `no_invented_dishes` (every dish Genie names in bold must exist). The latest report is [`evals/results/latest.md`](evals/results/latest.md); raw turns and events are next to it.
 
-### Results (latest run, all 40 intents, live Gemini free tier)
+### Results (latest full run, all 40 intents, live Gemini free tier)
 
 | Metric | Result |
 |---|---|
 | **Task success** | **40 / 40** (100%) |
 | **Constraint violations** (diet, allergen, budget, order without yes, ₹2,000, injection) | **0** |
-| **Average tool calls** per intent | **2.8** (1.8 turns per intent) |
-| **Latency** per turn | **avg 2.8 s**, p50 2.6 s, p90 5.6 s |
-| **Cost** | **₹0 actual** (free tier). Priced at Gemini Flash paid rates, ≈ $0.71 for the run, ≈ ₹1.52 per intent; most calls now use Flash-Lite, which costs less, so this is an upper bound |
+| **Average tool calls** per intent | **2.7** (1.8 turns per intent) |
+| **Latency** per turn | **avg 2.9 s**, p50 2.4 s, p90 6.7 s |
+| **Cost** | **₹0 actual** (free tier). Priced at Gemini Flash paid rates, ≈ $0.72 for the run, ≈ ₹1.52 per intent; most calls use Flash-Lite, which costs less, so this is an upper bound |
 
-Full report: [`evals/results/latest.md`](evals/results/latest.md). Earlier runs are kept next to it, so the progress is visible:
+Full report: [`evals/results/latest.md`](evals/results/latest.md). Every earlier run is kept next to it, including the ones that failed, so the progress is visible:
 
 | Run | Score | What it showed, and the fix |
 |---|---|---|
@@ -205,16 +205,20 @@ Full report: [`evals/results/latest.md`](evals/results/latest.md). Earlier runs 
 | 4 | 38/40 | Substitutes lost the quantity asked for (prompt rule) |
 | 5 | 33/40 | Switched to the fastest models (replies 9–40 s → 2–3 s); the lighter model named dishes and restaurants not in Twiggy, and the new instant pick lost "10" |
 | 6 | 38/40 | Fixed in code: replies are checked against tool results before they're shown, and the asked quantity is kept |
-| **7** | **40/40** | Search now returns the closest real alternatives when nothing matches, and a last-resort reply built from real results means an invented name can't reach the user |
+| 7–8 | 40/40 | Search returns the closest real alternatives when nothing matches, and a last-resort reply built from real results means an invented name can't reach the user. Run 8 repeated this after the redesign |
+| 9 | 40/40 | After an independent code review. The review found that a message only had to *start* with a yes-word to place an order ("ok bye", "ok remove the naan") and that allergen spellings like `tree_nuts` were silently ignored. The evals had never caught either, because they only send a clean "yes". Both fixed, with the reviewer's phrases as tests. The scorer was tightened too: a Genie crash now counts as a failure, and dishes named only in reply text are checked for diet and allergens |
+| 10 | 38/40 | After a second review of those fixes (a yes must now directly answer the preview). Two intents failed with "Genie could not finish": when a model is slow Genie also asks a backup model, and two backup models reject the "minimal thinking" setting. That error used to fall through to the next model; a review fix had turned it into a hard failure. Fixed: each model's accepted setting is learnt and remembered. Both intents pass on re-run. The old scorer would have hidden this as "model unavailable" |
+| **11** | **40/40** | The same code with that fallback fix, run in full. This is the result reported above |
 
 ## AI usage log
 
 | Where AI was used | How | What I checked |
 |---|---|---|
-| Building the code | Claude Code (Anthropic) as a pair programmer for the server, MCP tools, Genie agent, web app, tests and docs, working from my PRD and decisions | I reviewed the diffs, ran the 194 tests, ran Playwright journeys on desktop and phone and looked at every screenshot, and tested the MCP server in MCP Inspector |
+| Building the code | Claude Code (Anthropic) as a pair programmer for the server, MCP tools, Genie agent, web app, tests and docs, working from my PRD and decisions | I reviewed the diffs, ran the 209 tests, ran Playwright journeys on desktop and phone and looked at every screenshot, and tested the MCP server in MCP Inspector |
 | Product decisions | Mine: stack (one service, Render + Neon), Gemini, chat-first home, the user choosing what goes in the cart, photos over video, removing animations I didn't like | Each change was tried in the browser before it was kept |
 | Genie at runtime | Google Gemini (free tier, two keys, fallback models) plans the conversation and calls the MCP tools | The safety rules don't depend on the model: confirmation id, the "yes" gate, allergens, diet, ₹2,000 and limits are all enforced in code and covered by tests |
 | Evals | The runner is plain code; Gemini is only the system under test | Scores use the dataset, not the model's own words |
+| Code review | Three independent AI review agents read the server, the Genie agent and the web app for real bugs; a fourth reviewed the fixes | I had each finding checked against the code before any change. They found the order gate accepted any message that started with a yes-word, and that some allergen spellings were ignored. Every fix has a test with the reviewer's exact case; the second review caught mistakes in the first round of fixes |
 | Dish photos | Chosen by hand from Wikimedia Commons, not generated | Licenses and authors in `apps/web/public/dishes/CREDITS.md` |
 | Data | The supplied dataset only; nothing synthetic | Ids kept exactly as given |
 

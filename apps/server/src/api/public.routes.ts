@@ -22,7 +22,7 @@ publicRouter.get('/meta', (_req, res) => {
 
 const evalLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 120,
+  limit: 600, // a test harness may mint a token per case, in parallel
   skip: () => isTest,
   standardHeaders: 'draft-8',
   legacyHeaders: false,

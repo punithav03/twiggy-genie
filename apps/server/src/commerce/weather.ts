@@ -57,7 +57,8 @@ export async function cityWeather(city: string, fetcher?: typeof fetch): Promise
       }
     }
   } catch { value = null; }
-  cache.set(city, { at: Date.now(), value });
+  // A failed lookup is retried after two minutes, not held for the full twenty.
+  cache.set(city, { at: value ? Date.now() : Date.now() - TTL_MS + 2 * 60_000, value });
   return value;
 }
 

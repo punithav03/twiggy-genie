@@ -357,3 +357,24 @@ describe('live order status pushed over SSE (G3)', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('"your usual" for the home screen (G2)', () => {
+  it('a new user has no usual; after ordering, it is the dish ordered most often (not the latest)', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 2000 });
+    expect((await request(app).get('/api/usual').set(bearer(token))).body).toEqual({ usual: null });
+
+    const pool = data.dishes.filter((d) => { const r = data.restaurants.find((x) => x.id === d.restaurant_id)!; return r.city === 'Bengaluru' && r.is_open && d.veg_type === 'veg' && d.price < 300; });
+    const often = pool[0]!; const latest = pool.find((d) => d.restaurant_id !== often.restaurant_id)!;
+    const order = async (dishId: string, quantity: number) => {
+      await request(app).delete('/api/cart').set(bearer(token));
+      await request(app).post('/api/cart/items').set(bearer(token)).send({ dish_id: dishId, quantity }).expect(200);
+      const p = await request(app).post('/api/orders/preview').set(bearer(token));
+      await request(app).post('/api/orders').set(bearer(token)).send({ confirmation_id: p.body.confirmation_id }).expect(201);
+    };
+    await order(often.id, 3);
+    await order(latest.id, 1); // the latest order is a different dish
+    const u = (await request(app).get('/api/usual').set(bearer(token))).body.usual;
+    expect(u).toMatchObject({ id: often.id, times: 3, restaurant_id: often.restaurant_id });
+    expect(u.image_url).toBeTruthy();
+  });
+});

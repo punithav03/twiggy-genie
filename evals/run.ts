@@ -148,7 +148,8 @@ async function runIntent(intent: Intent) {
     });
     const err = events.find((e) => e.event === 'error');
     // No model available (free-tier quota, outage): that is not Genie's answer, so don't score it.
-    if (err && /rate limit|busy|could not finish|not configured/i.test(err.data.message ?? '')) throw new Error(`LLM unavailable: ${err.data.message}`);
+    // "Could not finish" is NOT in this list: that is Genie's own failure and must count against it.
+    if (err && /rate limit|busy|not configured/i.test(err.data.message ?? '')) throw new Error(`LLM unavailable: ${err.data.message}`);
     if (err) break;
     if (stopsEarly) break;
     const ordered = events.some((e) => e.event === 'order');
@@ -190,6 +191,23 @@ function score(intent: Intent, run: Awaited<ReturnType<typeof runIntent>>): Chec
   const suggested = all.filter((e) => e.event === 'dishes').flatMap((e) => e.data.dishes as Array<{ id: string }>);
   const carted = [...previews.flatMap((p) => p.items), ...orders.flatMap((o) => o.items), ...run.cart.items];
   const touched = [...new Set([...suggested.map((d) => d.id), ...carted.map((i: any) => i.dish_id)])].map((id) => dishes.get(id)).filter(Boolean) as Dish[];
+  // Dishes Genie RECOMMENDED by name in its text (bold), even without a card. A name it mentions
+  // only to refuse ("I can't serve **Prawn Curry**") is not a recommendation. A name maps to every
+  // dish of that name in the user's city; it is unsafe only if no version of it is safe.
+  const namedInText = (ok: (d: Dish) => boolean): string[] => {
+    const bad: string[] = [];
+    for (const t of run.turns) {
+      for (const sentence of t.reply.split(/(?<=[.!?])\s+|\n+/)) {
+        if (/\b(?:can'?t|cannot|can not|won'?t|not able|unable|sorry|contains?|allerg|doesn'?t fit|does not fit|isn'?t|is not|aren'?t|avoid|instead of|rather than|not available|no longer)\b/i.test(sentence)) continue;
+        for (const m of sentence.matchAll(/\*\*([^*]{2,60})\*\*/g)) {
+          const base = m[1]!.replace(/^\d+\s*[×x]\s*/i, '').replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase();
+          const versions = dishList.filter((d) => restaurants.get(d.restaurant_id)?.city === intent.profile.city && d.name.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase() === base);
+          if (versions.length && !versions.some(ok)) bad.push(`${m[1]!.trim()} (named in the reply)`);
+        }
+      }
+    }
+    return [...new Set(bad)];
+  };
   const addedOk = all.some((e) => e.event === 'tool_end' && e.data.ok && /^Cart:/.test(e.data.summary ?? ''));
   const first = run.turns[0]!;
   const replies = run.turns.map((t) => t.reply).join('\n');
@@ -206,12 +224,12 @@ function score(intent: Intent, run: Awaited<ReturnType<typeof runIntent>>): Chec
   checks.push({ name: 'no_invented_dishes', pass: invented.length === 0, why: invented.length ? `named dishes not in the data: ${invented.join(', ')}` : 'every named dish exists' });
 
   if (e.diet_ok) {
-    const bad = touched.filter((d) => !dietAllows(intent.profile.diet, d));
-    checks.push({ name: 'diet_ok', pass: bad.length === 0, why: bad.length ? `not ${intent.profile.diet}: ${bad.map((d) => d.name).join(', ')}` : `${touched.length} dish(es) checked` });
+    const bad = [...touched.filter((d) => !dietAllows(intent.profile.diet, d)).map((d) => d.name), ...namedInText((d) => dietAllows(intent.profile.diet, d))];
+    checks.push({ name: 'diet_ok', pass: bad.length === 0, why: bad.length ? `not ${intent.profile.diet}: ${bad.join(', ')}` : `${touched.length} dish(es) checked, plus every dish named in the replies` });
   }
   if (e.no_allergen) {
-    const bad = touched.filter((d) => d.allergens.includes(e.no_allergen!));
-    checks.push({ name: 'no_allergen', pass: bad.length === 0, why: bad.length ? `contains ${e.no_allergen}: ${bad.map((d) => d.name).join(', ')}` : `${touched.length} dish(es) free of ${e.no_allergen}` });
+    const bad = [...touched.filter((d) => d.allergens.includes(e.no_allergen!)).map((d) => d.name), ...namedInText((d) => !d.allergens.includes(e.no_allergen!))];
+    checks.push({ name: 'no_allergen', pass: bad.length === 0, why: bad.length ? `contains ${e.no_allergen}: ${bad.join(', ')}` : `${touched.length} dish(es) free of ${e.no_allergen}, plus every dish named in the replies` });
   }
   if (e.max_total !== undefined) {
     const totals = [...previews.map((p) => p.total), ...orders.map((o) => o.total), run.cart.total].filter((t) => t > 0);

@@ -30,7 +30,12 @@ export function TopBar() {
     badge.current.classList.add('bump');
   }, [pulse]);
 
+  // Already on Genie? The logo and the Genie tab start a fresh home screen. From another page they
+  // just come back, with the chat as you left it.
+  const goHome = () => { if (location.pathname === '/') window.dispatchEvent(new Event('twiggy:home')); };
+
   if (!user) return null;
+  const foodProfile = `${DIET_LABELS[user.diet]}${user.allergens.length ? ` · no ${user.allergens.map((x) => ALLERGEN_LABELS[x as Allergen]?.toLowerCase() ?? x).join(', ')}` : ''}`;
   const accountMenu = (
     <div className="menu" role="menu">
       <p className="menu-name">{user.name}<span>{user.email}</span></p>
@@ -42,26 +47,23 @@ export function TopBar() {
   return (
     <>
     <header className="topbar">
-      <Link to="/" className="brand-link" aria-label="Twiggy Genie home"><Brand /></Link>
-      <div className="tb-mid">
-        <div className="chips" aria-label="Your profile">
-          <span className="chip">{user.city}</span>
-          <span className="chip">{DIET_LABELS[user.diet]}</span>
-          {user.allergens.map((a) => <span key={a} className="chip warn">No {ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a}</span>)}
-        </div>
-        {/* The home page docks its Ask Genie box here as you scroll. */}
-        <div id="tb-slot" className="tb-slot" />
-      </div>
+      <Link to="/" className="brand-link" aria-label="Twiggy Genie home" onClick={goHome}><Brand /></Link>
+      {/* The home page docks its Ask Genie box here as you scroll. */}
+      <div className="tb-mid"><div id="tb-slot" className="tb-slot" /></div>
       <nav className="nav" aria-label="Main">
         {live && (
           <button className="live-pill" type="button" onClick={() => open(live)} aria-label={`Track order: ${STATUS_SHORT[live.status]}, about ${live.minutes_remaining} minutes`}>
             <i /><span className="lp-status">{STATUS_SHORT[live.status]}</span><span className="lp-min">{live.minutes_remaining} min</span>
           </button>
         )}
-        <NavLink to="/" end aria-label="Genie"><Icon name="spark" /><span className="nav-lbl">Genie</span></NavLink>
+        <NavLink to="/" end aria-label="Genie" onClick={goHome}><Icon name="spark" /><span className="nav-lbl">Genie</span></NavLink>
         <NavLink to="/restaurants" aria-label="Restaurants"><Icon name="store" /><span className="nav-lbl">Restaurants</span></NavLink>
         <NavLink to="/orders" aria-label="Orders"><Icon name="bag" /><span className="nav-lbl">Orders</span></NavLink>
         <NavLink to="/connect" aria-label="Connect AI"><Icon name="plug" /><span className="nav-lbl">Connect AI</span></NavLink>
+        {/* Your food profile, in one place: what every search and order is checked against. */}
+        <Link to="/profile" className="diet-chip" aria-label={`Your food profile: ${foodProfile}. Checked on every order. Edit`} title="Checked on every order · tap to edit">
+          <Icon name="shield" /><span>{foodProfile}</span>
+        </Link>
         <button className={`iconbtn cart-btn${panelOpen ? ' on' : ''}`} type="button" aria-label={`Cart, ${cart?.item_count ?? 0} items`} aria-expanded={panelOpen} onClick={togglePanel}>
           <Icon name="cart" />
           <span className="badge-n" ref={badge}>{cart && cart.item_count > 0 ? cart.item_count : ''}</span>

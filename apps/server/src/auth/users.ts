@@ -33,7 +33,8 @@ const diet = z.string().transform((v, ctx) => {
   return d!;
 });
 
-const allergens = z.array(z.string().max(40)).max(20).default([]).transform((list) => normalizeAllergens(list));
+// Lenient on shape: a single word, null or a missing field all mean "a list"; spelling is normalised.
+const allergens = z.preprocess((v) => (v == null ? [] : typeof v === 'string' ? v.split(/[,;&/]|\band\b|\bor\b/) : v), z.array(z.string().max(40)).max(20)).transform((list) => normalizeAllergens(list));
 const budget = z.coerce.number().int().min(50).max(100_000);
 
 const ProfileFields = z.object({
@@ -76,7 +77,7 @@ export const EvalTokenInput = z.object({
   diet,
   allergens,
   city,
-  budget: budget.optional(),
+  budget: z.preprocess((v) => (v == null || v === '' ? undefined : v), z.coerce.number().int().min(1).max(100_000).optional()),
 });
 
 // ------------------------------------------------------------------ views

@@ -10,7 +10,8 @@ import type { GroupView, MenuResult } from '../lib/types';
 /** A friend's identity on this device: no account needed for group orders. */
 function guestIdentity() {
   let id = localStorage.getItem('twiggy.guestId');
-  if (!id) { id = `g-${crypto.randomUUID()}`; localStorage.setItem('twiggy.guestId', id); }
+  // randomUUID exists only on https and localhost; a phone on plain http still needs an id.
+  if (!id) { id = `g-${crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`}`; localStorage.setItem('twiggy.guestId', id); }
   return { id, name: localStorage.getItem('twiggy.guestName') ?? '' };
 }
 

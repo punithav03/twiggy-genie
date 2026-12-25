@@ -147,6 +147,19 @@ The loop (`agent/genie.ts`) streams Gemini's reply and tool calls to the browser
 - **The live cart** is given to the model every turn, with a note when the user changed it by tapping Add, so "order it" previews what is really in the cart.
 - **A clear "yes" to the preview on screen is handled without the model.** The rules are code anyway, and skipping two model calls makes confirming take about a second.
 
+### What counts as a yes
+
+An order is placed only when all of these hold, in code (`isAffirmative` in `agent/limits.ts`, `gatePlaceOrder` in `agent/genie.ts`):
+
+1. **The whole message is a yes.** "yes", "ok place it", "haan ji, kar do", "confirm the order", "yes 👍". A message that only starts with a yes-word is not one: "ok bye", "ok remove the naan", "yes if it's under 300", "ok how long?", and "ha ha" all place nothing.
+2. **The yes answers the preview.** The preview must have been shown in an earlier turn, and every message since must have been a yes. If anything else was said in between ("what desserts do they have?" … "yes"), the yes may be answering Genie's last question, so Genie shows the order again first.
+3. **Above ₹2,000, two yeses**, the second after Genie has repeated the total.
+4. **The confirmation id comes from the server's own record of that preview**, never from the model, and the server checks it again (single use, this user, this cart, not expired).
+
+Changing or emptying the cart and cancelling an order have the same kind of gate: they need the user's own words, so a model's idea or a line in a restaurant description can't do them.
+
+An independent code review found that rule 1 originally looked only at the first word, and rule 2 only required the yes to come after the preview. The evals had not caught either, because they send a clean "yes" straight after a preview. Both are covered by tests with the reviewer's phrases now.
+
 ## Guardrails (M5), all in code
 
 | Rule | Where | How |
@@ -188,7 +201,7 @@ Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end
 
 ## Testing
 
-- **194 automated tests** (vitest, against a separate `twiggy_test` database): guardrails, auth and tokens, catalog, cart, orders and confirmation ids, the MCP server over real HTTP (exact tool names, portable schemas, tolerant ids), search, demo accounts, dish photos, live order streams (SSE), group orders, weather (with a fake fetch), Hinglish yes detection, instant replies and card picks (no model call), and Genie's code gates with a scripted model (no network).
+- **209 automated tests** (vitest, against a separate `twiggy_test` database): guardrails, auth and tokens, catalog, cart, orders and confirmation ids, the MCP server over real HTTP (exact tool names, portable schemas, tolerant ids), search, demo accounts, dish photos, live order streams (SSE), group orders, weather (with a fake fetch), Hinglish yes detection, instant replies and card picks (no model call), and Genie's code gates with a scripted model (no network).
 - **Evals (M6)**: `npm run evals` runs the 40 sample intents end to end through Genie and scores each one against the dataset. See `evals/results/latest.md`.
 - **UI**: Playwright journeys on desktop (1440×900, 1366×768, 1280×720), tablet and phone (390×844, 360×740), with screenshots reviewed by hand.
 

@@ -247,7 +247,8 @@ export async function placeOrder(shopper: Shopper, input: PlaceOrderInput): Prom
     return id;
   });
   orderChanged({ orderId, userId: shopper.userId });
-  await closeGroups(shopper.userId); // a placed order ends any group order
+  // The order is placed and the confirmation is spent: nothing after this may turn success into an error.
+  await closeGroups(shopper.userId).catch((err) => console.warn('Could not close the group order after placing:', err)); // a placed order ends any group order
   return getOrderView(shopper, orderId);
 }
 

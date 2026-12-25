@@ -29,7 +29,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
 
   const lastCount = useRef<number | null>(null);
+  const lastVersion = useRef(-1);
   const apply = useCallback((next: Cart) => {
+    // Replies can arrive out of order (a refresh that started before a change): never go back in time.
+    if (next.version < lastVersion.current) return;
+    lastVersion.current = next.version;
     const before = lastCount.current;
     lastCount.current = next.item_count;
     setCart(next);

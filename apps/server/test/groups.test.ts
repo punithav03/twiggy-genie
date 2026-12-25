@@ -73,3 +73,24 @@ describe('group orders (bonus)', () => {
     expect((await guest('GNOPE99').view()).status).toBe(404);
   });
 });
+
+describe('group orders: quantities add up (found by code review)', () => {
+  it("two friends adding the same dish add to the cart, they don't overwrite it", async () => {
+    const { token, first } = await hostWithCart();           // the host already has 1 × first
+    const g = (await request(app).post('/api/groups').set(bearer(token)).send({})).body;
+    await guest(g.code).add(first.id, 'Ravi', 'guest-aaaaaaaa', 2).expect(201);
+    await guest(g.code).add(first.id, 'Priya', 'guest-bbbbbbbb', 1).expect(201);
+    const cart = await request(app).get('/api/cart').set(bearer(token));
+    expect(cart.body.items.find((i: any) => i.dish_id === first.id).quantity).toBe(4); // 1 + 2 + 1
+    // Ravi removes his two: the host's one and Priya's one stay
+    const ravis = (await guest(g.code).view('guest-aaaaaaaa')).body.items.find((i: any) => i.mine);
+    await guest(g.code).remove(ravis.id, 'guest-aaaaaaaa').expect(200);
+    const after = await request(app).get('/api/cart').set(bearer(token));
+    expect(after.body.items.find((i: any) => i.dish_id === first.id).quantity).toBe(2);
+  });
+  it('a bad restaurant id is a clear 4xx, not a crash', async () => {
+    const { token } = await hostWithCart();
+    const r = await request(app).post('/api/groups').set(bearer(token)).send({ restaurant_id: 5 });
+    expect(r.status).toBeLessThan(500);
+  });
+});

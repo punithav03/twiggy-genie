@@ -117,7 +117,12 @@ export interface Conversation {
   userId: string;
   contents: LlmContent[];
   limits: StatedLimits;
-  lastPreview?: { id: string; total: number; requiresSecond: boolean };
+  /** turn: the user-message number in which this preview was made. A yes only counts in a LATER turn. */
+  lastPreview?: { id: string; total: number; requiresSecond: boolean; turn: number };
+  /** The turn in which the user asked to cancel an order: a yes right after it confirms that, nothing else. */
+  cancelAskedTurn?: number;
+  /** A turn is running for this conversation (one at a time). */
+  busy?: boolean;
   /** Clear "yes" messages since the latest preview. */
   yesSinceLastPreview: number;
   /** The cart as Genie last saw it, to notice changes the user made themselves. */
@@ -221,7 +226,9 @@ function trimHistory(contents: LlmContent[]) {
   }
   if (contents.length <= MAX_HISTORY) return;
   let start = contents.length - MAX_HISTORY;
-  while (start < contents.length && !(contents[start]!.role === 'user' && contents[start]!.parts.some((p) => p.text !== undefined))) start++;
+  // Start on a plain user message: never on a tool result whose call was cut off (the model API rejects that).
+  while (start < contents.length && !(contents[start]!.role === 'user' && contents[start]!.parts.some((p) => p.text !== undefined) && !contents[start]!.parts.some((p) => p.functionResponse))) start++;
+  if (start >= contents.length) return;
   contents.splice(0, start);
 }
 
@@ -229,7 +236,7 @@ function trimHistory(contents: LlmContent[]) {
  * "Your usual" (G2): the dish this user has ordered most often (ties: most recent), from past
  * orders that weren't cancelled. Safety is still checked by the tools when it is added.
  */
-export async function usualOrder(user: User): Promise<string> {
+export async function usualDish(user: User): Promise<{ dish_id: string; name: string; restaurant_id: string; restaurant: string; times: number } | null> {
   const past = (await listOrders(shopperFromUser(user))).filter((o) => o.status !== 'CANCELLED');
   const counts = new Map<string, { n: number; name: string; restaurant: string; restaurantId: string; dishId: string }>();
   for (const o of past) for (const i of o.items) {
@@ -238,7 +245,13 @@ export async function usualOrder(user: User): Promise<string> {
     counts.set(i.dish_id, c);
   }
   const best = [...counts.values()].sort((a, b) => b.n - a.n)[0];
-  return best ? `${best.name} (dish ${best.dishId}) from ${best.restaurant} (restaurant ${best.restaurantId}), ordered ${best.n} time${best.n > 1 ? 's' : ''}` : 'none yet';
+  return best ? { dish_id: best.dishId, name: best.name, restaurant_id: best.restaurantId, restaurant: best.restaurant, times: best.n } : null;
+}
+
+/** The usual, as a line for Genie's instructions. */
+export async function usualOrder(user: User): Promise<string> {
+  const u = await usualDish(user);
+  return u ? `${u.name} (dish ${u.dish_id}) from ${u.restaurant} (restaurant ${u.restaurant_id}), ordered ${u.times} time${u.times > 1 ? 's' : ''}` : 'none yet';
 }
 
 // ------------------------------------------------------------------ one turn
@@ -272,8 +285,10 @@ export function unknownNames(text: string, known: Set<string>, userSaid = ''): s
   const said = userSaid.toLowerCase();
   const out: string[] = [];
   for (const m of text.matchAll(/\*\*([^*\n]{2,70})\*\*/g)) {
-    const name = m[1]!.replace(/^\d+\s*[×x]\s*/i, '').trim().toLowerCase();
+    const name = m[1]!.replace(/^\d+\s*[×x]\s*/i, '').replace(/\s*[(\[]?\s*₹\s?[\d,]+\s*[)\]]?/g, ' ').replace(/[:!?.,]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (!/[a-z]/.test(name) || said.includes(name)) continue; // the user's own words may be repeated
+    // Bold that is not a name at all: a total, a status or a label, and nothing else.
+    if (!name || /^(?:total|grand total|order|your order|order placed|placed|note|please note|delivered|out for delivery|on the way|preview|order preview|cart|your cart|eta|price|budget|important|warning|sorry|yes|no|done|confirmed|cancelled|accepted|being prepared|veg|non[- ]veg|jain|vegetarian|spicy|mild|\d+ (?:min|mins|minutes|rupees))$/.test(name) || /^[\d\s,.]+$/.test(name)) continue;
     const base = dishBaseName(name).toLowerCase();
     const ok = known.has(name) || known.has(base) || [...known].some((k) => k.length >= 5 && (k.includes(base) || base.includes(k)));
     if (!ok) out.push(m[1]!.trim());
@@ -341,6 +356,11 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
   // Genie may fill the cart only when the user asked for that, not for "I need spicy food".
   let cartAsked = yes || wantsCartChange(message);
   conv.yesSinceLastPreview = yes && conv.lastPreview ? conv.yesSinceLastPreview + 1 : 0;
+  // The yes answers the preview only if every message since the preview has been a yes. A yes
+  // to a later question ("Shall I replace the cart?", "Want me to add it?") is not a yes to the order.
+  const yesToPreview = yes && Boolean(conv.lastPreview) && conv.turns - conv.lastPreview!.turn === conv.yesSinceLastPreview;
+  if (/\b(?:cancel|cancle|call (?:it )?off|abort|don'?t want (?:it|the order|my order)|stop (?:the|my) order|radd|cancel kar)\b/i.test(message)) conv.cancelAskedTurn = conv.turns;
+  const cancelAsked = conv.cancelAskedTurn !== undefined && (conv.cancelAskedTurn === conv.turns || (conv.turns - conv.cancelAskedTurn <= 2 && (yes || /\b(?:the|that|this|it|order|one|tg-)\b/i.test(message))));
 
   const server = createTwiggyMcpServer(user);
   const client = new Client({ name: 'genie', version: '1.0.0' });
@@ -356,9 +376,14 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       const c = ((await client.callTool({ name: 'view_cart', arguments: {} })) as CallToolResult).structuredContent as
         | { items?: Array<{ name: string; quantity: number }>; total?: number; restaurant?: { name: string } | null }
         | undefined;
+      // What is in the user's cart is real by definition: Genie may name it.
+      for (const i of c?.items ?? []) { conv.known.add(i.name.toLowerCase()); conv.known.add(dishBaseName(i.name).toLowerCase()); }
+      if (c?.restaurant?.name) conv.known.add(c.restaurant.name.toLowerCase());
       return c?.items?.length ? `${c.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')} from ${c.restaurant?.name ?? 'one restaurant'}, total ₹${c.total}` : 'empty';
     };
     const cartText = await currentCartText();
+    const usualIs = await usualDish(user);
+    if (usualIs) { conv.known.add(usualIs.name.toLowerCase()); conv.known.add(dishBaseName(usualIs.name).toLowerCase()); conv.known.add(usualIs.restaurant.toLowerCase()); }
     const usual = await usualOrder(user);
     // Weather is a nice-to-have: never hold the reply for it (cached after the first lookup).
     const weather = await Promise.race([cityWeather(user.city), new Promise<null>((r) => setTimeout(() => r(null), 300))]);
@@ -369,7 +394,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
 
     // Fast path: a clear "yes" to the preview on screen needs no model. The rules are code
     // anyway (gatePlaceOrder), and skipping two model calls makes confirming instant.
-    if (yes && conv.lastPreview && conv.lastCart === cartText) {
+    if (yesToPreview && conv.lastPreview && conv.lastCart === cartText) {
       const preview = conv.lastPreview;
       conv.contents.push({ role: 'user', parts: [{ text: message }] });
       let reply: string;
@@ -385,7 +410,16 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
           ? hi
             ? `Ho gaya! ${order.restaurant?.name} se aapka order place ho gaya hai: ₹${order.total}, lagbhag ${order.eta_minutes} minute mein pahunchega. Track live dabakar dekhiye.`
             : `Done! Your order from ${order.restaurant?.name} is placed: ₹${order.total}, arriving in about ${order.eta_minutes} minutes. Tap Track live to follow it.`
-          : `${hi ? 'Order place nahi ho paya' : "I couldn't place it"}: ${order.error?.message ?? 'please try again.'}`;
+          : '';
+        if (!order.order_id) {
+          // The preview expired or the cart changed: make a fresh one instead of repeating an error.
+          conv.lastPreview = undefined;
+          const again = (await callTool('preview_order', {})) as { total?: number; eta_minutes?: number; error?: { message?: string } };
+          toolCalls++;
+          reply = again.error
+            ? (hi ? `Order place nahi ho paya: ${again.error.message ?? 'dobara try kijiye.'}` : `I couldn't place it: ${again.error.message ?? 'please try again.'}`)
+            : (hi ? `Woh preview purana ho gaya tha, yeh naya hai: total ₹${again.total}, lagbhag ${again.eta_minutes} min. Order place kar doon?` : `That preview had expired, so here is a fresh one: total ₹${again.total}, about ${again.eta_minutes} min. Shall I place it?`);
+        }
         conv.contents.push(
           { role: 'model', parts: [{ functionCall: { id: 'fast', name: 'place_order', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }], producedBy: 'genie' },
           { role: 'user', parts: [{ functionResponse: { id: 'fast', name: 'place_order', response: result } }] },
@@ -425,6 +459,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
         const p = preview as { total?: number; eta_minutes?: number; requires_second_confirmation?: boolean; error?: unknown };
         const hi = isHinglish(message);
         conv.wantedQuantity = undefined;
+        conv.lastCards = undefined;
         const what = `${quantity} × **${card.name}**`;
         const reply = p.error
           ? hi ? `${what} cart mein daal diya.` : `Added ${what} from ${card.restaurant_name}.`
@@ -461,6 +496,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     let groundingRetried = false;
     let forceNext = false;
     for (; step < MAX_STEPS; step++) {
+      if (signal?.aborted) throw new Error('aborted: the client left'); // don't keep changing the cart for nobody
       let parts: LlmPart[] = [];
       const callStarted = Date.now();
       const system = systemPrompt({ name: user.name, city: user.city, address: user.address, diet: user.diet as Diet, allergens: user.allergens, budget: user.budget, cart: cartText, usual, unchecked: conv.unchecked, weather: weather ? `${weather.description}, ${weather.temp_c}°C` : undefined }, conv.limits);
@@ -551,6 +587,18 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       };
     }
 
+    // Changing or cancelling needs the user's own words too, not a model's (or a restaurant description's) idea.
+    if ((name === 'update_cart_item' || name === 'clear_cart') && !cartAsked && !/\b(?:clear|empty|remove|delete|start over|start again|fresh cart|new cart|hatao|hata do|khali|don'?t want|do not want|take (?:out|off)|drop|cancel|scrap|forget|only|just|less|fewer|more|nahi chahiye|nahin chahiye|nikal|kam kar|no (?:need|more)|without)\b/i.test(message)) {
+      emit({ type: 'tool_start', id, name, summary: 'waiting for you to ask', args: {} });
+      emit({ type: 'tool_end', id, ok: false, summary: 'your cart is only changed when you ask', ms: 0, code: 'USER_CHOICE_REQUIRED' });
+      return { error: { code: 'USER_CHOICE_REQUIRED', message: 'The user has not asked to change the cart. Do not change it; ask what they would like.' } };
+    }
+    if (name === 'cancel_order' && !cancelAsked) {
+      emit({ type: 'tool_start', id, name, summary: 'waiting for you to ask', args: {} });
+      emit({ type: 'tool_end', id, ok: false, summary: 'an order is only cancelled when you ask', ms: 0, code: 'USER_CHOICE_REQUIRED' });
+      return { error: { code: 'USER_CHOICE_REQUIRED', message: 'The user has not asked to cancel an order. Do not cancel anything.' } };
+    }
+
     if (name === 'place_order') {
       const blocked = gatePlaceOrder();
       if (blocked) {
@@ -581,12 +629,13 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     rememberDishes(name, data);
     collectNames(data, conv.known);
     if (name === 'preview_order') {
-      conv.lastPreview = { id: String(data.confirmation_id), total: Number(data.total), requiresSecond: Boolean(data.requires_second_confirmation) };
+      conv.lastPreview = { id: String(data.confirmation_id), total: Number(data.total), requiresSecond: Boolean(data.requires_second_confirmation), turn: conv.turns };
       conv.yesSinceLastPreview = 0;
       emit({ type: 'preview', preview: data });
     }
     if (name === 'place_order') {
       conv.lastPreview = undefined;
+      conv.lastCards = undefined; // "the first one" no longer refers to anything
       conv.yesSinceLastPreview = 0;
       emit({ type: 'order', order: data });
     }
@@ -621,8 +670,14 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     if (!conv.lastPreview) {
       return { code: 'PREVIEW_REQUIRED', message: 'Call preview_order first and show the preview to the user.', summary: 'needs a preview first' };
     }
-    if (!yes) {
-      return { code: 'USER_CONFIRMATION_REQUIRED', message: 'The user has not said yes to the preview. Show it and ask "Shall I place it?".', summary: 'waiting for your yes' };
+    // The yes must answer a preview the user has already seen: one made in an earlier turn. A
+    // preview made in this same turn has not been shown yet, whatever the user's message was.
+    if (!yes || conv.lastPreview.turn >= conv.turns) {
+      return { code: 'USER_CONFIRMATION_REQUIRED', message: 'The user has not said yes to this preview yet. Show it and ask "Shall I place it?", then wait for their reply.', summary: 'waiting for your yes' };
+    }
+    // A yes that came after some other exchange may be answering that, not the order.
+    if (!yesToPreview) {
+      return { code: 'USER_CONFIRMATION_REQUIRED', message: 'The user\'s yes may be answering your last question, not the order. Call preview_order again, show it and ask "Shall I place it?".', summary: 'needs a fresh preview first' };
     }
     if (conv.lastPreview.requiresSecond && conv.yesSinceLastPreview < 2) {
       return {

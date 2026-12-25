@@ -79,7 +79,8 @@ async function view(code: string, guestId?: string): Promise<GroupView> {
 /** Host: start a group order for the restaurant in the cart (or the one given). One open group at a time. */
 export async function createGroup(host: Shopper, input: { restaurant_id?: string } = {}): Promise<GroupView> {
   const cart = await buildCartView(host);
-  const restaurantId = (input.restaurant_id ?? cart.restaurant?.id ?? '').toUpperCase();
+  const asked = typeof input.restaurant_id === 'string' ? input.restaurant_id.trim() : '';
+  const restaurantId = (asked || cart.restaurant?.id || '').toUpperCase();
   if (!restaurantId) throw new AppError('VALIDATION_ERROR', 'Add a dish or open a restaurant first, so friends know where you are ordering from.');
   if (cart.restaurant && cart.restaurant.id !== restaurantId) {
     throw new AppError('DIFFERENT_RESTAURANT', `Your cart has dishes from ${cart.restaurant.name}. Start the group from that restaurant, or clear the cart first.`);
@@ -133,7 +134,11 @@ export async function guestAdd(code: string, input: unknown): Promise<GroupView>
   const [totals] = await db.select({ count: sql<number>`coalesce(sum(${groupItems.quantity}), 0)::int` }).from(groupItems).where(eq(groupItems.code, g.code));
   if ((totals?.count ?? 0) + quantity > MAX_GROUP_ITEMS) throw new AppError('OVER_LIMIT', `A group order can have up to ${MAX_GROUP_ITEMS} dishes.`);
   // Into the host's cart, through every normal check (diet, allergens, one restaurant, closed).
-  await addToCart(shopperFromUser(u), { dish_id, quantity });
+  // addToCart sets a dish's quantity, so add this guest's amount to what is already there.
+  const host = shopperFromUser(u);
+  const already = (await buildCartView(host)).items.find((i) => i.dish_id === dish_id)?.quantity ?? 0;
+  if (already + quantity > 20) throw new AppError('OVER_LIMIT', 'The cart can hold up to 20 of one dish.');
+  await addToCart(host, { dish_id, quantity: already + quantity });
   await db.insert(groupItems).values({ code: g.code, guestId: guest_id, guestName: name, dishId: dish_id, quantity });
   return view(g.code, guest_id);
 }

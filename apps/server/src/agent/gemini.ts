@@ -52,6 +52,12 @@ const THINKING: Record<string, ThinkingLevel> = { minimal: ThinkingLevel.MINIMAL
 /** thinking: how long Gemini 3 models think before answering. "minimal" is about 4x faster than "low" (measured: 0.7 s vs 2.7 s to a tool call). */
 export function createGemini(apiKeys: string[], models: string[], thinking = 'minimal'): Llm {
   const thinkingLevel = THINKING[thinking] ?? ThinkingLevel.MINIMAL;
+  // Not every model accepts every thinking level (some backups reject "minimal"). What each model
+  // accepts is learnt from its own answer and remembered; `null` means "send no thinking setting".
+  const thinkingFor = new Map<string, ThinkingLevel | null>();
+  const STEP_UP: ThinkingLevel[] = [ThinkingLevel.MINIMAL, ThinkingLevel.LOW, ThinkingLevel.MEDIUM, ThinkingLevel.HIGH];
+  const levelFor = (model: string) => (thinkingFor.has(model) ? thinkingFor.get(model)! : /^gemini-3/.test(model) ? thinkingLevel : null);
+  const isThinkingUnsupported = (err: unknown) => /thinking level .* is not supported|thinking_?level/i.test(String(err));
   const clients = apiKeys.map((k) => new GoogleGenAI({ apiKey: k }));
   const routes: Route[] = models.flatMap((model) => clients.map((ai, i) => ({ key: `${i}:${model}`, ai, model })));
   const benchedUntil = new Map<string, number>();
@@ -93,7 +99,7 @@ export function createGemini(apiKeys: string[], models: string[], thinking = 'mi
             const s = await route.ai.models.generateContentStream({
               model: route.model,
               contents: forModel(contents as TaggedContent[], route.model),
-              config: { ...config, abortSignal: ctl.signal, ...(/^gemini-3/.test(route.model) ? { thinkingConfig: { thinkingLevel } } : {}) },
+              config: { ...config, abortSignal: ctl.signal, ...(levelFor(route.model) ? { thinkingConfig: { thinkingLevel: levelFor(route.model)! } } : {}) },
             });
             const first = await s.next(); // a stall before the first chunk counts as a failure
             return { ok: true, route, stream: s, first, ctl };
@@ -146,6 +152,20 @@ export function createGemini(apiKeys: string[], models: string[], thinking = 'mi
         if (r.ok) { winner = r; break; }
         if (signal?.aborted) throw r.err;
         lastError = r.err;
+        // This model does not take the thinking level we sent: step it up for this model and ask it again.
+        // (Found by the evals: a backup model rejected "minimal" and the turn failed.)
+        if (isThinkingUnsupported(r.err)) {
+          const now = levelFor(r.route.model);
+          const next = now ? STEP_UP[STEP_UP.indexOf(now) + 1] ?? null : null;
+          if (now !== null) {
+            thinkingFor.set(r.route.model, next);
+            console.warn(`Gemini ${r.route.model} does not accept thinking level ${now}; using ${next ?? 'its default'} for it from now on.`);
+            if (launch(r.route)) continue;
+          }
+        }
+        // Any other request the API calls invalid (400) is our fault, not the model's: benching every
+        // route for it would stall all users. Fail this call at once.
+        if (/\b400\b|INVALID_ARGUMENT/i.test(String(r.err)) && !isThinkingUnsupported(r.err)) throw r.err;
         bench(r.route, r.err);
       }
       for (const l of live.values()) l.ctl.abort(); // cancel the slower hedge
@@ -165,6 +185,7 @@ export function createGemini(apiKeys: string[], models: string[], thinking = 'mi
         if (first && !first.done) yield handle(first.value);
         for await (const chunk of stream) yield handle(chunk);
       } catch (err) {
+        if (signal?.aborted) throw err; // the client left: the model did nothing wrong
         // Failed mid-reply: bench this route so a retry goes elsewhere.
         benchedUntil.set(usedRoute, Date.now() + (isRateLimit(err) ? retryDelayMs(err) : 15_000));
         console.warn(`Gemini route ${usedRoute} failed mid-reply; benched.`);

@@ -41,7 +41,7 @@ export function VoiceReplies({ on, setOn, voices, voiceName, setVoiceName, onPre
   voices: SpeechSynthesisVoice[];
   voiceName: string;
   setVoiceName: (n: string) => void;
-  onPreview: (text: string) => void;
+  onPreview: (text: string, useVoice?: string) => void;
   compact?: boolean;
 }) {
   const [menu, setMenu] = useState(false);
@@ -70,7 +70,7 @@ export function VoiceReplies({ on, setOn, voices, voiceName, setVoiceName, onPre
           <p>Genie’s voice</p>
           {voices.slice(0, 8).map((v) => (
             <button key={v.name} type="button" role="option" aria-selected={v.name === voiceName} className={v.name === voiceName ? 'sel' : ''}
-              onClick={() => { setVoiceName(v.name); setMenu(false); setTimeout(() => onPreview('Hi! This is how I sound.'), 50); }}>
+              onClick={() => { setVoiceName(v.name); setMenu(false); onPreview('Hi! This is how I sound.', v.name); }}>
               <span>{label(v)}</span><small>{v.lang}</small>{v.name === voiceName && <Icon name="check" />}
             </button>
           ))}

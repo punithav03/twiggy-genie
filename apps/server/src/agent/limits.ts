@@ -11,15 +11,38 @@ export interface StatedLimits {
   vegOnly: boolean;
 }
 
-const NUM = String.raw`(?:rs\.?|inr|₹)?\s*(\d{2,5})(?:\s*(?:rs|rupees|bucks|₹))?`;
+// A number followed by a time, distance or people word ("within 60 minutes", "for 12 people") is not a budget.
+const NUM = String.raw`(?:rs\.?|inr|₹)?\s*(\d{2,5})(?!\d)(?!\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|km|kms|people|persons|pm|am|%)\b)(?:\s*(?:rs|rupees|bucks|₹))?`;
 const BUDGET_PATTERNS: RegExp[] = [
   new RegExp(String.raw`\b(?:under|below|less than|within|max(?:imum)?|up ?to|no more than|not more than|budget(?: of| is)?)\s*${NUM}`, 'i'),
   new RegExp(String.raw`${NUM}\s*(?:ke andar|ke andhar|ke neeche|se kam|tak|or less|max|budget)\b`, 'i'),
   new RegExp(String.raw`[<≤]\s*${NUM}`, 'i'),
 ];
 
-/** Words that name allergens after "no", "without", "allergic to"…, or before "-free". */
-const ALLERGEN_PHRASE = /\b(?:no|without|allergic to|allergy to|avoid(?:ing)?|skip|hold the|minus|bina|nahi)\s+((?:[a-z_-]+(?:\s*(?:,|and|or|&)\s*|\s+)?){1,4})/gi;
+/**
+ * Allergens the user states: "no peanuts please and no dairy", "allergic to both peanuts and eggs",
+ * "no peanuts and I am allergic to eggs". A trigger word opens a list; allergen words in it count,
+ * filler words are skipped, another trigger keeps it open, and any other word closes it, so
+ * "no I want butter chicken" and "I have no idea, maybe egg biryani" state nothing.
+ */
+const TRIGGERS = new Set(['no', 'without', 'avoid', 'avoiding', 'skip', 'minus', 'bina', 'allergic', 'allergy', 'allergies', 'intolerant']);
+const LIST_FILLER = new Set(['and', 'or', 'any', 'the', 'all', 'both', 'most', 'please', 'pls', 'also', 'anything', 'with', 'raw', 'added', 'to', 'i', 'am', 'im', "i'm", 'my', 'of', 'kind', 'kinds', 'have', 'a', 'an', 'is', 'hold', 'containing', 'contains', 'in', 'it', 'too', 'either', 'neither', 'nor', 'like', 'such', 'as', 'stuff', 'products', 'items', 'based']);
+function allergenWordsAfter(text: string): string[] {
+  const tokens = text.replace(/[^a-z'_\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  let open = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const one = tokens[i]!;
+    if (TRIGGERS.has(one)) { open = true; continue; }
+    if (!open) continue;
+    const two = tokens[i + 1] ? `${one} ${tokens[i + 1]}` : '';
+    if (two && normalizeAllergens([two]).length) { out.push(two); i++; continue; }
+    if (normalizeAllergens([one]).length) { out.push(one); continue; }
+    if (LIST_FILLER.has(one)) continue;
+    open = false; // any other word ends the list
+  }
+  return out;
+}
 const FREE_SUFFIX = /\b([a-z_ ]{3,20}?)[\s-]free\b/gi;
 
 export function parseLimits(message: string): Partial<StatedLimits> {
@@ -35,7 +58,7 @@ export function parseLimits(message: string): Partial<StatedLimits> {
   }
 
   const words: string[] = [];
-  for (const m of text.matchAll(ALLERGEN_PHRASE)) words.push(...(m[1] ?? '').split(/[\s,&]+|and|or/));
+  words.push(...allergenWordsAfter(text));
   for (const m of text.matchAll(FREE_SUFFIX)) words.push(...(m[1] ?? '').trim().split(/\s+/).slice(-2), (m[1] ?? '').trim());
   const allergens = normalizeAllergens(words.filter(Boolean));
   if (allergens.length) out.allergens = allergens;
@@ -53,8 +76,20 @@ export function mergeLimits(current: StatedLimits, next: Partial<StatedLimits>):
   };
 }
 
-const YES = /^(?:yes|yeah|yea|yep|yup|ya|yess+|sure|ok|okay|okk*|k|confirm(?:ed)?|go ahead|go for it|do it|order it|book it|place (?:it|the order|my order|that)|please do|haan|haa|han|ha|ji|haan ji|ji haan|theek hai|thik hai|chalo|kar do|karo|done|perfect|sounds good|that'?s fine)\b/;
-const NEGATION = /\b(?:no|not|don'?t|do not|wait|hold on|cancel|change|instead|nahi|nahin|mat|ruko|but)\b/;
+/**
+ * A yes that may place an order. The WHOLE message must be made of yes-phrases (plus polite
+ * filler): "yes", "ok place it", "haan ji, kar do", "that's all, order kar do". Anything else in
+ * the message ("ok bye", "ok remove the naan", "yes if it's under 300", "ok how long?") is not a
+ * yes, however it starts. Found by code review: the old check only looked at the first word.
+ */
+const YES_CORE = String.raw`yes|yeah|yea|yep|yup|ya|yess+|sure(?: thing)?|ok|okay|okk+|k|confirm(?:ed)?(?: (?:the |my |this )?order)?|go ahead(?: and (?:order|place it|do it))?|go for it|do (?:it|that)|order it|book it|place (?:it|the order|my order|that|order)|please do|haan(?: ji)?|ji haan|haa|han|theek hai|thik hai|kar do|kar dijiye|kardo|sounds good|that'?s fine|absolutely|definitely|of course|alright|all right|i'?m sure|i am sure|(?:order|place|confirm|book)(?: (?:it|this|order))? (?:kar|kr)(?: do| dijiye| dena| de)|(?:order|place) (?:kar|kr)o`;
+/** Yes-like only next to a real yes: alone, "done" or "perfect" is as likely a comment on the cart. */
+const YES_WEAK = String.raw`done|perfect|chalo|karo|great|cool|nice|good|fine`;
+const YES_FILLER = String.raw`please|pls|plz|genie|thanks|thank you|thank u|now|then|and|it|bas|bas itna(?: hi)?|itna hi|that'?s (?:all|it)|thats (?:all|it)|nothing else|all good|bhai|yaar|ji|sir|ma'?am|madam|boss`;
+const YES_WHOLE = new RegExp(String.raw`^(?:(?:${YES_CORE}|${YES_WEAK}|${YES_FILLER})(?:[\s,;.!-]+|$))+$`);
+const YES_HAS_CORE = new RegExp(String.raw`(?:^|[\s,;.!-])(?:${YES_CORE})(?:[\s,;.!-]|$)`);
+/** Laughter and stutters that look like yes-words: "ha ha", "k k". */
+const NOT_A_YES = /^(?:(?:ha|he|hi|lol|k)[\s,.!-]*){2,}$/;
 
 /** Hinglish words that rarely appear in English sentences: used to answer in the user's language. */
 const HINGLISH = /\b(?:haan|haa|nahi|nahin|kar|karo|kardo|dijiye|chahiye|kuch|kya|hai|hain|mujhe|aur|bhi|wala|wali|daal|bas|itna|theek|thik|jaldi|andar|tak|accha|acha|chalega|bhai|yaar)\b/;
@@ -63,17 +98,13 @@ export function isHinglish(message: string): boolean {
   return hits >= 2 || (hits === 1 && message.trim().split(/\s+/).length <= 4);
 }
 
-/** True only for a clear, unconditional yes ("yes", "ok place it", "haan"). */
-/** "That's all" lead-ins that may come before the yes: "bas itna hi, order kar do", "that's it, place it". */
-const LEAD_IN = /^(?:(?:bas|bas itna(?: hi)?|itna hi|that'?s (?:all|it)|thats (?:all|it)|nothing else|all good|great|cool|nice|thanks|thank you|ok|okay|perfect|haan|ji)[\s,;.!-]*)+/;
-/** Hinglish ways to say "place the order". */
-const ORDER_IT = /^(?:order|place|confirm|book)(?: (?:it|this|order))? (?:kar|kr)(?: do| dijiye| dena| de)\b|^(?:order|place) (?:kar|kr)o\b/;
-
+/** True only when the whole message is a clear, unconditional yes. */
 export function isAffirmative(message: string): boolean {
-  const t = message.trim().toLowerCase().replace(/[!.,]+$/g, '').replace(/\s+/g, ' ');
-  if (!t || t.length > 80 || NEGATION.test(t)) return false;
-  const rest = t.replace(LEAD_IN, '').trim();
-  return YES.test(t) || YES.test(rest) || ORDER_IT.test(rest);
+  if (/\?/.test(message)) return false;
+  // Emoji and smileys don't change the meaning: "yes 👍", "ok :)".
+  const t = message.toLowerCase().replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, ' ').replace(/[:;]-?[)D(]/g, ' ').trim().replace(/[!.,]+$/g, '').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 60 || NOT_A_YES.test(t)) return false;
+  return YES_WHOLE.test(t) && YES_HAS_CORE.test(t);
 }
 
 const CART_VERBS = /\b(?:add|order|buy|book|get (?:me|us)|bring|place|put|send (?:me|us)|deliver|give me|i'?ll (?:take|have|go with|get)|i'?d like (?:the|a|an|to order)|i (?:want|need) (?:the|that|this|it|one|two|three|\d)|let'?s (?:get|go with|order)|make it|change|swap|replace|remove|instead|one more|another|increase|reduce|double|cart|checkout|my usual|the usual|same again|repeat)\b/;
@@ -88,6 +119,8 @@ const QUANTITY_FIRST = /^(?:\d{1,2}|one|two|three|four|five|ek|do|teen|char)\s+[
  */
 export function wantsCartChange(message: string): boolean {
   const t = message.trim().toLowerCase();
+  // "where is my order", "what can I order under 200", "track my order": questions, not requests.
+  if (/\b(?:where(?:'s| is)? (?:my|the) order|track (?:my|the) order|order status|status of (?:my|the) order|is my order|(?:how long|when) (?:will|does|is) (?:my|the) order|what (?:can|should|could) i (?:order|get|eat|have))\b/.test(t) && !/\b(?:add|get me|give me|repeat|again|order (?:a|an|the|my|one|two|\d))\b/.test(t)) return false;
   return CART_VERBS.test(t) || PICKS.test(t) || HINDI.test(t) || QUANTITY_FIRST.test(t);
 }
 
@@ -101,7 +134,8 @@ const ALLERGY_PHRASES: RegExp[] = [
   /\b([a-z]+(?:\s+[a-z]+)?)\s+(?:allergy|allergies|intolerance)\b/gi,
 ];
 const NOT_A_FOOD = new Set(['i', 'a', 'an', 'the', 'have', 'has', 'had', 'am', 'my', 'me', 'some', 'any', 'very', 'severe', 'mild', 'bad', 'food', 'foods', 'so', 'also', 'too', 'and', 'or', 'please', 'but', 'it', 'that', 'this', 'with', 'of', 'no', 'serious', 'little', 'bit', 'anything', 'things', 'stuff', 'spicy', 'something', 'sweet', 'light', 'healthy', 'nice', 'good', 'want', 'need', 'like', 'would', 'could', 'order', 'under', 'show', 'find', 'get', 'lunch', 'dinner', 'breakfast', 'snack', 'meal', 'dish', 'dishes']);
-const STOP_AT = /\b(?:so|but|please|and then|show|find|get|order|give|any|in|for|with|today)\b.*$/i;
+// Where the list of allergies ends and the rest of the sentence begins: "sesame, what do you suggest" stops at "what".
+const STOP_AT = /\b(?:so|but|please|and then|show|find|get|order|give|any|in|for|with|today|what|which|where|when|how|why|can|could|would|should|will|do|does|is|are|i|we|you|suggest|recommend|tell|want|need|like|something|anything|also|too|though)\b.*$/i;
 
 /**
  * Allergies the user names that Twiggy's data can't check ("allergic to sesame", "mustard allergy"),
@@ -150,36 +184,43 @@ export function smallTalk(message: string): SmallTalk | null {
   return null;
 }
 
-const ORDINALS: Array<[RegExp, number | 'last']> = [
-  [/\b(?:first|1st|pehla|pehli|pehle|pahla|pahli)\b/, 0],
-  [/\b(?:second|2nd|dusra|dusri|doosra|doosri|dusre)\b/, 1],
-  [/\b(?:third|3rd|teesra|teesri|tisra|tisri)\b/, 2],
-  [/\b(?:fourth|4th|chautha|chauthi|chotha)\b/, 3],
-  [/\b(?:last|aakhri|akhri)\b/, 'last'],
+const ORD: Array<[string, number | 'last']> = [
+  ['first|1st|pehla|pehli|pehle|pahla|pahli', 0],
+  ['second|2nd|dusra|dusri|doosra|doosri|dusre', 1],
+  ['third|3rd|teesra|teesri|tisra|tisri', 2],
+  ['fourth|4th|chautha|chauthi|chotha', 3],
+  ['last|aakhri|akhri', 'last'],
 ];
-const NUM_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-/** Anything that changes the request: these go to the model instead of the instant path. */
-const NOT_SIMPLE = /\b(?:no|not|don'?t|instead|but|without|less|more spicy|extra|change|remove|cancel|nahi|mat|bina|why|what|which|how|is it|are they|show|other|another|different|cheaper|else)\b|\?/;
+const NUM_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, teen: 3, char: 4 };
+const ORD_ALL = ORD.map(([w]) => w).join('|');
+const QTY = String.raw`(?:(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:x|×|of|plates? of|portions? of)\s+)?`;
+const LEAD = String.raw`(?:(?:ok|okay|yes|haan|ji|please|pls|hmm|so|and)[\s,]+)*(?:(?:add|order|get|give|take|want|choose|pick|select)(?: me| us)?|i(?:'ll| will)? (?:take|have|go with|get|want)|i(?:'d| would) like|let'?s (?:go with|get|take)|go with|make it)?\s*`;
+const TAIL = String.raw`(?:\s+(?:please|pls|plz|thanks|to (?:the |my )?cart|for me|daal do|dal do|de do|le lo|kar do|add kar do|chahiye|hi|wala|wali))*`;
+/** "the first one", "add 2 of the second", "pehla wala daal do", "option 3", "#2". Nothing else. */
+const PICK_ORDINAL = new RegExp(String.raw`^${LEAD}${QTY}(?:the\s+)?(${ORD_ALL})(?:\s+(?:one|wala|wali|option|dish|item))?${TAIL}$`);
+const PICK_NUMBER = new RegExp(String.raw`^${LEAD}${QTY}(?:the\s+)?(?:option|number|no\.|#)\s*(\d)${TAIL}$`);
 
 /**
- * "the first one", "pehla wala daal do", "add 2 of the second", "1": the user picking one of the
- * dish cards on screen. Returns the card index and quantity, or null when it's anything more.
+ * The user picking one of the dish cards on screen. The WHOLE message must be the pick: a
+ * sentence that only mentions an ordinal ("the first one was too spicy", "tell me about the
+ * second", "last time I ordered biryani") or a bare number ("2", which may answer "how many?")
+ * goes to the model instead. Found by code review.
  */
 export function pickFromShown(message: string, cardCount: number): { index: number; quantity: number; explicit: boolean } | null {
-  const t = message.trim().toLowerCase().replace(/[!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || cardCount === 0 || t.split(' ').length > 9 || NOT_SIMPLE.test(t)) return null;
-  let index: number | undefined;
-  if (/^\d$/.test(t)) index = Number(t) - 1; // just "2"
-  else {
-    for (const [re, i] of ORDINALS) if (re.test(t)) { index = i === 'last' ? cardCount - 1 : i; break; }
-    if (index === undefined) {
-      const n = /^(?:(?:option|number|no)\s*)?#?(\d)(?:\s+(?:one|please|pls|wala|wali))*$/.exec(t);
-      if (n) index = Number(n[1]) - 1;
-    }
+  const t = message.trim().toLowerCase().replace(/[!.,]+$/g, '').replace(/[,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || cardCount === 0 || /\?/.test(message)) return null;
+  let index: number | undefined; let q: string | undefined;
+  const o = PICK_ORDINAL.exec(t);
+  if (o) {
+    q = o[1];
+    const found = ORD.find(([w]) => new RegExp(`^(?:${w})$`).test(o[2]!));
+    index = found ? (found[1] === 'last' ? cardCount - 1 : found[1]) : undefined;
+  } else {
+    const n = PICK_NUMBER.exec(t);
+    if (n) { q = n[1]; index = Number(n[2]) - 1; }
   }
   if (index === undefined || index < 0 || index >= cardCount) return null;
-  const q = /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:x\b|×|of\b|plates?\b|portions?\b|orders?\b)/.exec(t);
-  const quantity = q ? (NUM_WORDS[q[1]!] ?? Number(q[1])) : 1;
+  const quantity = q ? (NUM_WORDS[q] ?? Number(q)) : 1;
   return quantity >= 1 && quantity <= 20 ? { index, quantity, explicit: Boolean(q) } : null;
 }
 
@@ -190,7 +231,9 @@ const QTY_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, 
  */
 export function requestedQuantity(message: string): number | undefined {
   const t = message.toLowerCase();
-  const m = /(?<![₹\d.])(?<!(?:under|below|within|in|upto|up to|max|budget|rs|for|than)\s)\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\s+(?!rupees?\b|rs\b|mins?\b|minutes?\b|hours?\b|people\b|persons?\b|of us\b|km\b|pm\b|am\b)[a-z]/.exec(t);
+  // A count of dishes to order: after an ordering verb, or opening the message. Not "suggest 3
+  // spicy dishes", "show me 2 options", "top 5 biryanis" or "deliver by 9".
+  const m = /(?:^|\b(?:order|add|get(?: me| us)?|give(?: me| us)?|want|need|buy|send(?: me| us)?|make it|bring(?: me| us)?)\s+)(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\s+(?!rupees?\b|rs\b|mins?\b|minutes?\b|hours?\b|people\b|persons?\b|of us\b|km\b|pm\b|am\b|options?\b|choices?\b|suggestions?\b|ideas?\b|restaurants?\b|places?\b|more options\b|(?:\w+\s+){0,2}(?:options?|choices?|suggestions?|ideas?|restaurants?|places?)\b)[a-z]/.exec(t);
   if (!m) return undefined;
   const n = QTY_WORDS[m[1]!] ?? Number(m[1]);
   return n >= 2 && n <= 20 ? n : undefined;

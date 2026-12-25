@@ -31,7 +31,9 @@ export function DishSheet({ dish, onClose, onReview }: { dish: Dish; onClose: ()
     return () => { window.removeEventListener('keydown', onKey, true); document.body.style.overflow = overflow; };
   }, []);
 
+  const wanted = useRef<'add' | 'review'>('add');
   const save = async (then: 'add' | 'review', replace = false) => {
+    wanted.current = then; // remembered, so "Start a new cart" finishes what was asked
     setBusy(then);
     setError('');
     try {
@@ -48,7 +50,7 @@ export function DishSheet({ dish, onClose, onReview }: { dish: Dish; onClose: ()
 
   const total = dish.price * qty;
   return createPortal(
-    <div className="dsheet-wrap" role="dialog" aria-modal="true" aria-label={`Order ${dish.name}`} onClick={onClose}>
+    <div className="dsheet-wrap" role="dialog" aria-modal="true" aria-label={`Order ${dish.name}`} onClick={() => { if (busy === null) onClose(); }}>
       <div className="dsheet" onClick={(e) => e.stopPropagation()}>
         <div className="ds-photo">
           <DishImage name={dish.name} src={dish.image_url} />
@@ -69,7 +71,7 @@ export function DishSheet({ dish, onClose, onReview }: { dish: Dish; onClose: ()
               <p>Your cart has dishes from <b>{other}</b>. A cart holds one restaurant at a time.</p>
               <div className="ds-actions">
                 <button className="btn ghost" type="button" disabled={busy !== null} onClick={() => setOther(null)}>Keep my cart</button>
-                <button className="btn primary" type="button" disabled={busy !== null} onClick={() => void save('add', true)}>Start a new cart</button>
+                <button className="btn primary" type="button" disabled={busy !== null} onClick={() => void save(wanted.current, true)}>Start a new cart</button>
               </div>
             </div>
           ) : (
