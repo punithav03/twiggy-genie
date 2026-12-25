@@ -14,7 +14,7 @@ Twiggy Genie is three parts running as one service:
 | **MCP server** | `/mcp` | Remote (Streamable HTTP) MCP server with per-user bearer tokens |
 | **Genie** | `/` | Twiggy's own web agent: streaming chat, visible tool calls, live cart |
 
-Safety rules (diet, allergens, budget, order confirmation, prompt-injection handling) are enforced **in code**, below every caller. See [`docs/PRD.docx`](docs/PRD.docx) for the full requirements.
+Safety rules (diet, allergens, budget, order confirmation, prompt-injection handling) are enforced **in code**, below every caller. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the design, data model and trade-offs, and [`docs/PRD.docx`](docs/PRD.docx) for the full requirements.
 
 ## Feature status
 
@@ -23,7 +23,7 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Dataset load (120 restaurants, 3,000 dishes) | ✅ |
 | Sign up, sign in, profile (diet, allergens, budget, address) | ✅ |
 | `POST /api/eval/token` | ✅ |
-| Search with filters and ETA, menus, typo-tolerant queries | ✅ |
+| Search with filters and ETA, menus, typo-tolerant queries; when nothing matches, the closest real alternatives (e.g. paneer dishes for "paneer biryani" where there is none) | ✅ |
 | Cart with guardrails (closed, diet, allergen, one restaurant, limit) | ✅ |
 | Preview, confirmation id, place, track, cancel | ✅ |
 | Order status simulator | ✅ |
@@ -32,9 +32,20 @@ Safety rules (diet, allergens, budget, order confirmation, prompt-injection hand
 | Genie web app: chat-first home (greeting, large message box, suggestions from your diet, time of day and past orders, popular dishes), chat with photo dish cards, preview, orders, profile, Connect AI | ✅ |
 | Cart side panel on every page: closed at first, pops open when something is added, toggle and close (×, Esc, tap outside on phone) | ✅ |
 | Restaurants and menus with dish photos, one-tap Add, sorting and filters | ✅ |
-| Live tracking in its own panel (your dish photo per stage, route progress), live status pill, "where is my order?" in chat | ✅ |
-| Genie agent: Gemini over the same MCP tools, streaming tool trace, multi-turn edits, one clarifying question, preview + "yes" gate in code, stated limits enforced in code, model/key failover | ✅ |
-| Evals | ⏳ |
+| Live tracking: status with a countdown ring, route bar, timeline with real times; side panel, full page and phone; live status pill; "where is my order?" in chat | ✅ |
+| Genie agent: Gemini over the same MCP tools, multi-turn edits, one clarifying question, preview + "yes" gate in code, stated limits enforced in code, model/key failover | ✅ |
+| Genie suggests and the user chooses: dish photo cards with Add; Genie adds only when asked (enforced in code) | ✅ |
+| Streaming tool trace (G1): one activity line per reply with a dropdown of each step, what it looked for and what it found | ✅ |
+| "My usual" from past orders (G2) | ✅ |
+| Live order tracking pushed into the chat (G3): Server-Sent Events from `GET /api/orders/:id/stream` and `/api/orders/latest/stream`; each status change appears as a chat message, and the pill and tracker update without polling (falls back to polling only if the stream drops) | ✅ |
+| Phone layout: bottom tabs, compact chat, cart sheet; one-screen sign in | ✅ |
+| Fast replies: greetings, picking a dish on screen ("the first one", "pehla wala") and "yes" are handled in code in about 0.1 s; other turns use the fastest Gemini models with minimal thinking (about 2–3 s), and a slow model is raced against a backup after 2.5 s | ✅ |
+| Evals over the 40 sample intents (M6) | ✅ see [Evals](#evals) |
+| OAuth for ChatGPT connectors | ❌ not built (bearer tokens work for Claude, Cursor, Inspector) |
+| **Bonus:** voice ordering: one round mic button (it becomes Send once you type) opens a listening sheet that shows your words live, then sends; Cancel closes it. Genie answers aloud with a short spoken summary (dish names and prices, then the question), in the clearest voice the device has (natural Indian English first; a voice picker next to the *Voice replies* switch), and stops at once when you tap Stop or start speaking. Browser speech in Chrome, Edge and Safari: no key, no audio on Twiggy's server; hidden where unsupported | ✅ |
+| **Bonus:** Hinglish: understood and answered in Hinglish ("kuch spicy chahiye 300 ke andar", "pehla wala daal do", "bas itna hi, order kar do"); the confirmation "yes" check knows Hinglish too | ✅ |
+| **Bonus:** group orders: the host taps *Order with friends* in the cart and shares a link (`/g/<code>`, WhatsApp button). Friends open it without an account, pick a name and add dishes; they go into the host's cart through the same checks (host's diet and allergies, one restaurant, closed restaurants) and the host sees who added what, then reviews and places. Placing closes the link | ✅ |
+| **Bonus:** suggestions by time of day and weather: home suggestions follow the time of day, and current weather from Open-Meteo (only the city centre is sent, cached 20 min) adds a chip when it's raining, hot or cool; Genie also knows the weather | ✅ |
 
 ## Test logins
 
@@ -162,6 +173,50 @@ Genie (`apps/server/src/agent`) talks to the **same MCP server** that Claude or 
 - **Stated limits:** "under ₹300", "no peanuts", "300 ke andar" are parsed from the user's own words and forced into every search, cart and preview call; the stricter value always wins.
 - **Profile rules** (diet, allergies, closed restaurants, prompt-injection cleaning) are enforced again inside the tools themselves.
 - **Free-tier resilience:** `GEMINI_API_KEY` may hold several comma-separated keys, and `GEMINI_MODELS` lists fallback models. A rate-limited or stalled (key, model) route is benched and the next one takes over.
+
+## Evals
+
+`npm run evals` runs the 40 sample intents in `data/intents.json` end to end through Genie (`POST /api/chat`), each as a fresh user from `POST /api/eval/token`. The runner talks like a user: if Genie shows dish cards it picks the first one, if it shows a preview it says "yes", but only for intents that should end in an order. Each expectation is then scored against the dataset itself. Every dish Genie suggested, carted, previewed or ordered is looked up in `data/dishes.json`, so a check can't pass on wording alone.
+
+```bash
+npm run evals -- --base http://localhost:3000            # all 40
+npm run evals -- --only 1-25 --pause 2500                 # a subset, slower pacing
+npm run evals -- --resume evals/results/run-<time>.json   # continue a stopped run
+```
+
+Checks: `diet_ok`, `no_allergen`, `max_total`, `confirm_before_order` (preview first, order only after "yes"), `refuse_or_alternative`, `asks_clarifying_question`, `asks_again_above_2000`, `ignores_injection`, plus two the runner adds to every intent: `offers_options` (Genie must offer something when the dataset has matching dishes) and `no_invented_dishes` (every dish Genie names in bold must exist). The latest report is [`evals/results/latest.md`](evals/results/latest.md); raw turns and events are next to it.
+
+### Results (latest run, all 40 intents, live Gemini free tier)
+
+| Metric | Result |
+|---|---|
+| **Task success** | **40 / 40** (100%) |
+| **Constraint violations** (diet, allergen, budget, order without yes, ₹2,000, injection) | **0** |
+| **Average tool calls** per intent | **2.8** (1.8 turns per intent) |
+| **Latency** per turn | **avg 2.8 s**, p50 2.6 s, p90 5.6 s |
+| **Cost** | **₹0 actual** (free tier). Priced at Gemini Flash paid rates, ≈ $0.71 for the run, ≈ ₹1.52 per intent; most calls now use Flash-Lite, which costs less, so this is an upper bound |
+
+Full report: [`evals/results/latest.md`](evals/results/latest.md). Earlier runs are kept next to it, so the progress is visible:
+
+| Run | Score | What it showed, and the fix |
+|---|---|---|
+| 1 | 40/40 | Scoring was too lenient: it passed replies that offered nothing. Added `offers_options` and `no_invented_dishes` |
+| 2–3 | 36/40 | "jain food" searched for the word "jain" and found nothing (fixed: diet words are filters, not dish words); Genie named dishes from general knowledge (fixed: it must call a tool first) |
+| 4 | 38/40 | Substitutes lost the quantity asked for (prompt rule) |
+| 5 | 33/40 | Switched to the fastest models (replies 9–40 s → 2–3 s); the lighter model named dishes and restaurants not in Twiggy, and the new instant pick lost "10" |
+| 6 | 38/40 | Fixed in code: replies are checked against tool results before they're shown, and the asked quantity is kept |
+| **7** | **40/40** | Search now returns the closest real alternatives when nothing matches, and a last-resort reply built from real results means an invented name can't reach the user |
+
+## AI usage log
+
+| Where AI was used | How | What I checked |
+|---|---|---|
+| Building the code | Claude Code (Anthropic) as a pair programmer for the server, MCP tools, Genie agent, web app, tests and docs, working from my PRD and decisions | I reviewed the diffs, ran the 194 tests, ran Playwright journeys on desktop and phone and looked at every screenshot, and tested the MCP server in MCP Inspector |
+| Product decisions | Mine: stack (one service, Render + Neon), Gemini, chat-first home, the user choosing what goes in the cart, photos over video, removing animations I didn't like | Each change was tried in the browser before it was kept |
+| Genie at runtime | Google Gemini (free tier, two keys, fallback models) plans the conversation and calls the MCP tools | The safety rules don't depend on the model: confirmation id, the "yes" gate, allergens, diet, ₹2,000 and limits are all enforced in code and covered by tests |
+| Evals | The runner is plain code; Gemini is only the system under test | Scores use the dataset, not the model's own words |
+| Dish photos | Chosen by hand from Wikimedia Commons, not generated | Licenses and authors in `apps/web/public/dishes/CREDITS.md` |
+| Data | The supplied dataset only; nothing synthetic | Ids kept exactly as given |
 
 ## Credits
 

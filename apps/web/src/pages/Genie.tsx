@@ -13,6 +13,8 @@ import { useAuth } from '../lib/auth';
 import { useCart } from '../lib/cart';
 import { streamChat } from '../lib/chat';
 import { useTracker } from '../lib/tracker';
+import { spokenSummary, useListen, useSpeak } from '../lib/voice';
+import { SpeakingPill, VoiceReplies, VoiceSheet } from '../components/Voice';
 import type { Dish, Order, Preview, SearchResult, User } from '../lib/types';
 
 type Item =
@@ -22,7 +24,8 @@ type Item =
   | { id: string; kind: 'preview'; preview: Preview; closed?: boolean }
   | { id: string; kind: 'order'; order: Order }
   | { id: string; kind: 'dishes'; dishes: Dish[] }
-  | { id: string; kind: 'notice'; text: string };
+  | { id: string; kind: 'notice'; text: string }
+  | { id: string; kind: 'status'; order: Order };
 
 /** Safety holds by the server (not failures): Genie waits for the user's yes. */
 const HELD = new Set(['USER_CONFIRMATION_REQUIRED', 'SECOND_CONFIRMATION_REQUIRED', 'PREVIEW_REQUIRED', 'USER_CHOICE_REQUIRED']);
@@ -78,6 +81,19 @@ function Rich({ text }: { text: string }) {
     : <span key={i} className="rich-p"><Inline text={b.lines[0]!} /></span>))}</>;
 }
 
+/** What Genie says in the chat when the server pushes a new order status (G3). */
+function statusLine(o: Order): { icon: string; text: string } {
+  const eta = o.minutes_remaining > 0 ? ` About ${o.minutes_remaining} min to go.` : '';
+  switch (o.status) {
+    case 'ACCEPTED': return { icon: '✅', text: `${o.restaurant.name} accepted your order.${eta}` };
+    case 'PREPARING': return { icon: '👨‍🍳', text: `Your food is being prepared.${eta}` };
+    case 'OUT_FOR_DELIVERY': return { icon: '🛵', text: `Your order is on the way!${eta}` };
+    case 'DELIVERED': return { icon: '🎉', text: 'Delivered. Enjoy your meal!' };
+    case 'CANCELLED': return { icon: '✖', text: 'Your order was cancelled. Nothing was charged.' };
+    default: return { icon: '🧾', text: `Order placed with ${o.restaurant.name}.${eta}` };
+  }
+}
+
 /** Groups consecutive tool steps so each reply shows one activity line. */
 function groupSteps(items: Item[]): Array<Exclude<Item, { kind: 'tool' }> | Step[]> {
   const out: Array<Exclude<Item, { kind: 'tool' }> | Step[]> = [];
@@ -101,13 +117,16 @@ function transition(update: () => void) {
 export function Genie() {
   const { user } = useAuth();
   const { refresh, cart, panelOpen } = useCart();
-  const { notify } = useTracker();
+  const { notify, open } = useTracker();
+  const speak = useSpeak();
+  const voiceTurn = useRef(false);
   const [params, setParams] = useSearchParams();
   const [items, setItems] = useState<Item[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [lastDish, setLastDish] = useState<string | null>(null);
   const [popular, setPopular] = useState<Dish[]>([]);
+  const [weather, setWeather] = useState<{ text: string; icon: IconName } | null>(null);
   const conv = useRef<string | undefined>(undefined);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -119,6 +138,9 @@ export function Genie() {
       const last = r.orders.find((o) => o.status !== 'CANCELLED');
       if (last?.items[0]) setLastDish(dishBaseName(last.items[0].name));
     }).catch(() => undefined);
+    api<{ weather: { suggestion: { text: string; icon: IconName } | null } | null }>('/weather')
+      .then((r) => setWeather(r.weather?.suggestion ?? null))
+      .catch(() => undefined);
     api<SearchResult>('/restaurants?limit=8').then((r) => {
       const seen = new Set<string>();
       const picks: Dish[] = [];
@@ -152,11 +174,14 @@ export function Genie() {
     const first = { id: nextId(), kind: 'user' as const, text: message };
     transition(() => { setInput(''); setBusy(true); setItems((xs) => [...xs, first]); });
     let botId: string | null = null;
+    let reply = '';
+    let shownDishes: Dish[] = [];
     try {
       await streamChat({ message, conversation_id: conv.current }, (e) => {
         switch (e.type) {
           case 'meta': conv.current = e.conversation_id; break;
           case 'text':
+            reply += e.delta;
             if (!botId) { botId = nextId(); const id = botId; push({ id, kind: 'bot', text: e.delta, streaming: true }); }
             else patch(botId, (it) => (it.kind === 'bot' ? { ...it, text: it.text + e.delta } : it));
             break;
@@ -164,7 +189,7 @@ export function Genie() {
           case 'tool_end': patch(e.id, (it) => (it.kind === 'tool' ? { ...it, result: e.summary, ms: e.ms, ok: e.ok, held: HELD.has(e.code ?? '') } : it)); break;
           case 'preview': push({ id: nextId(), kind: 'preview', preview: e.preview }); break;
           case 'order': setItems((xs) => [...xs.map((x) => (x.kind === 'preview' ? { ...x, closed: true } : x)), { id: nextId(), kind: 'order', order: e.order }]); notify(e.order); break;
-          case 'dishes': push({ id: nextId(), kind: 'dishes', dishes: e.dishes }); break;
+          case 'dishes': shownDishes = e.dishes; push({ id: nextId(), kind: 'dishes', dishes: e.dishes }); break;
           case 'cart': void refresh(); break;
           case 'error': push({ id: nextId(), kind: 'notice', text: e.message }); break;
           default: break;
@@ -176,8 +201,16 @@ export function Genie() {
       setItems((xs) => xs.map((x) => (x.kind === 'bot' && x.streaming ? { ...x, streaming: false } : x)));
       setBusy(false);
       void refresh();
+      // Speech out, short: when voice replies are on, or the question was spoken.
+      if (reply && (speak.on || voiceTurn.current)) speak.say(spokenSummary(reply, shownDishes));
+      voiceTurn.current = false;
     }
-  }, [busy, refresh, notify]);
+  }, [busy, refresh, notify, speak]);
+
+  // Speech in: the voice sheet shows the words live; the message is sent when you stop.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const listen = useListen(useCallback((t: string) => { voiceTurn.current = true; void sendRef.current(t); }, []));
 
   const review = useCallback(async () => {
     try {
@@ -194,6 +227,14 @@ export function Genie() {
     setParams({}, { replace: true });
     void review();
   }, [params, setParams, review]);
+
+  // A status pushed by the server becomes a Genie message in the chat (G3).
+  const speakRef = useRef(speak);
+  speakRef.current = speak;
+  const onStatus = useCallback((order: Order) => {
+    setItems((xs) => [...xs, { id: nextId(), kind: 'status', order }]);
+    if (speakRef.current.on) speakRef.current.say(spokenSummary(statusLine(order).text));
+  }, []);
 
   const placed = useCallback((order: Order) => {
     setItems((xs) => [...xs.map((x) => (x.kind === 'preview' ? { ...x, closed: true } : x)), { id: nextId(), kind: 'order', order }]);
@@ -214,13 +255,30 @@ export function Genie() {
         {!started && user && (
           <span className="c2-hint"><Icon name="shield" />{DIET_LABELS[user.diet]}{user.allergens.length ? ` · no ${user.allergens.map((a) => ALLERGEN_LABELS[a as Allergen]?.toLowerCase() ?? a).join(', ')}` : ''}<span className="c2-more"> · checked on every order</span></span>
         )}
-        <button className="iconbtn send" type="submit" aria-label="Send" disabled={busy || !input.trim()}>{busy ? <span className="spinner light" aria-hidden="true" /> : <Icon name="send" />}</button>
+        {/* One round button: the mic while the box is empty, Send once there is text. */}
+        {listen.supported && !input.trim() && !busy ? (
+          <button className="iconbtn send mic-main" type="button" aria-label="Speak your order" title="Speak your order (English or Hinglish)" onClick={() => { listen.clearError(); listen.start(); }}>
+            <Icon name="mic" />
+          </button>
+        ) : (
+          <button className="iconbtn send" type="submit" aria-label="Send" disabled={busy || !input.trim()}>{busy ? <span className="spinner light" aria-hidden="true" /> : <Icon name="send" />}</button>
+        )}
       </div>
     </form>
   );
 
+  const voiceBar = (speak.supported || listen.error) && (
+    <div className={`voicebar${started ? '' : ' big'}`}>
+      {listen.error ? <p className="vb-error" role="alert"><Icon name="mic" />{listen.error}</p> : !started && listen.supported ? <p className="vb-hint"><Icon name="mic" /><span className="vb-long">Tap the mic and say what you’re craving, in English or Hinglish</span><span className="vb-short">Tap the mic to speak</span></p> : <span />}
+      {speak.speaking ? <SpeakingPill onStop={speak.stop} /> : speak.supported && (
+        <VoiceReplies on={speak.on} setOn={speak.setOn} voices={speak.voices} voiceName={speak.voiceName} setVoiceName={speak.setVoiceName} onPreview={speak.say} compact={started} />
+      )}
+    </div>
+  );
+
   return (
     <div className={`app genie${panelOpen ? ' cart-open' : ''}`}>
+      <VoiceSheet state={listen.state} text={listen.text} onDone={listen.stop} onCancel={listen.cancel} />
       <TopBar />
       <main className={`gstage${started ? ' started' : ''}`} aria-label="Chat with Genie">
         {!started ? (
@@ -229,9 +287,11 @@ export function Genie() {
             <h1 className="land-hello">{greeting()}, {user?.name.split(' ')[0]}</h1>
             <p className="land-sub">What would you like to eat today?</p>
             {composer}
+            {voiceBar}
             {user && (
               <div className="land-sugg" aria-label="Suggestions">
-                {suggestionsFor(user, lastDish).map((s) => (
+                {weather && <button className="sugg-chip weather" type="button" disabled={busy} onClick={() => void send(weather.text)}><Icon name={weather.icon} />{weather.text}</button>}
+                {suggestionsFor(user, lastDish).slice(0, weather ? 4 : 5).map((s) => (
                   <button key={s.text} className="sugg-chip" type="button" disabled={busy} onClick={() => void send(s.text)}><Icon name={s.icon} />{s.text}</button>
                 ))}
               </div>
@@ -265,7 +325,11 @@ export function Genie() {
                     case 'user': return <div key={it.id} className="msg user enter"><p>{it.text}</p></div>;
                     case 'bot': return <div key={it.id} className="msg bot enter"><span className="bot-av" aria-hidden="true"><Icon name="spark" /></span><p className="rich"><Rich text={it.text} />{it.streaming && <span className="caret" />}</p></div>;
                     case 'preview': return <PreviewCard key={it.id} preview={it.preview} closed={it.closed} onPlaced={placed} onRefresh={() => void review()} />;
-                    case 'order': return <OrderChip key={it.id} initial={it.order} />;
+                    case 'order': return <OrderChip key={it.id} initial={it.order} onStatus={onStatus} />;
+                    case 'status': {
+                      const line = statusLine(it.order);
+                      return <div key={it.id} className="msg bot status-msg enter" role="status"><span className="bot-av" aria-hidden="true">{line.icon}</span><p><b>{line.text}</b><button type="button" className="linkbtn" onClick={() => open(it.order)}>Track</button></p></div>;
+                    }
                     case 'dishes': return <div key={it.id} className="dish-row enter" aria-label="Suggested dishes">{it.dishes.map((d) => <DishCard key={d.id} dish={d} />)}</div>;
                     default: return <div key={it.id} className="notice enter" role="alert">{it.text}</div>;
                   }
@@ -275,7 +339,7 @@ export function Genie() {
                 )}
               </div>
             </div>
-            <div className="dock">{composer}</div>
+            <div className="dock">{voiceBar}{composer}</div>
           </>
         )}
       </main>

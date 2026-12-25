@@ -22,6 +22,7 @@
     "test": "npm test -w @twiggy/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "seed:demo": "npm run seed:demo -w @twiggy/server",
-    "start": "npm run start:prod -w @twiggy/server"
+    "start": "npm run start:prod -w @twiggy/server",
+    "evals": "tsx evals/run.ts"
   }
 }

@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 import { authRouter } from './api/auth.routes';
 import { chatRouter } from './api/chat.routes';
 import { commerceRouter } from './api/commerce.routes';
+import { groupsRouter } from './api/groups.routes';
 import { publicRouter } from './api/public.routes';
 import { tokensRouter } from './api/tokens.routes';
 import { authenticate } from './auth/middleware';
@@ -48,6 +49,9 @@ export function createApp() {
   const api = express.Router();
   api.use(authenticate);
   api.use(publicRouter);
+  // Before the routers whose blanket sign-in check covers everything they see (tokens, commerce):
+  // guests open group order links without an account.
+  api.use(groupsRouter);
   api.use(authRouter);
   api.use(tokensRouter);
   api.use(chatRouter);

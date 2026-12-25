@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { errorMessage } from '../lib/api';
 import { useCart } from '../lib/cart';
 import { DishImage, VegMark } from './DishCard';
+import { GroupBox } from './GroupBox';
 import { Icon } from './Icon';
 
 /**
@@ -98,6 +99,7 @@ export function CartPanel() {
               <span className="muted small">{cart.budget_left >= 0 ? `₹${cart.budget_left} left of your ₹${cart.budget} budget` : `₹${-cart.budget_left} over your usual ₹${cart.budget} budget`}</span>
               <button className="btn primary wide" type="button" disabled={busy} onClick={review}>Review order</button>
               <button className="btn ghost sm" type="button" disabled={busy} onClick={() => run(clear)}><Icon name="trash" />Clear cart</button>
+              <GroupBox />
               <div className="safe"><Icon name="shield" /><span>Every item fits your diet and allergies. Genie checks again before ordering.</span></div>
             </div>
           </div>

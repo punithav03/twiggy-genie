@@ -12,6 +12,8 @@ import { getCatalog } from './catalog';
 import { travelMinutes } from './eta';
 import { safetyProfile, type SessionLimits, type Shopper } from './shopper';
 import { advanceDueOrders, firstTransitionAt, minutesRemaining, stageProgress, STATUS_LABELS } from './simulator';
+import { orderChanged } from './order-events';
+import { closeGroups } from './groups';
 
 /** How long a preview stays valid. */
 export const CONFIRMATION_TTL_MS = 5 * 60 * 1000;
@@ -244,7 +246,8 @@ export async function placeOrder(shopper: Shopper, input: PlaceOrderInput): Prom
       .where(eq(carts.userId, shopper.userId));
     return id;
   });
-
+  orderChanged({ orderId, userId: shopper.userId });
+  await closeGroups(shopper.userId); // a placed order ends any group order
   return getOrderView(shopper, orderId);
 }
 
@@ -322,5 +325,6 @@ export async function cancelOrder(shopper: Shopper, input: CancelOrderInput): Pr
     await tx.update(orders).set({ status: 'CANCELLED', updatedAt: now, nextTransitionAt: null }).where(eq(orders.id, order.id));
     await tx.insert(orderEvents).values({ orderId: order.id, status: 'CANCELLED', at: now });
   });
+  orderChanged({ orderId: order_id, userId: shopper.userId });
   return getOrderView(shopper, order_id);
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dishImagePath } from '@twiggy/shared';
 import { api, errorMessage } from '../lib/api';
+import { subscribe } from '../lib/live';
 import type { Order } from '../lib/types';
 import { Icon, type IconName } from './Icon';
 
@@ -64,10 +65,10 @@ export function Journey({ initial, onChange }: { initial: Order; onChange?: (o: 
 
   useEffect(() => { setOrder(initial); }, [initial.order_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onChange?.(order); }, [order, onChange]);
+  // Pushed by the server (SSE) the moment the order changes; polls only if streaming fails.
   useEffect(() => {
     if (final) return;
-    const t = setInterval(() => { api<Order>(`/orders/${order.order_id}`).then(setOrder).catch(() => undefined); }, 2000);
-    return () => clearInterval(t);
+    return subscribe(`/api/orders/${order.order_id}/stream`, `/orders/${order.order_id}`, setOrder);
   }, [order.order_id, final]);
 
   const cancel = async () => {

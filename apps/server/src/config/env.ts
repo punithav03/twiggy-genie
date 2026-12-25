@@ -10,7 +10,10 @@ const EnvSchema = z.object({
   /** Google AI Studio key(s) for the Genie agent, comma-separated. Optional: without it /api/chat answers 503. */
   GEMINI_API_KEY: z.string().min(10).optional(),
   /** Tried in order; on a rate limit the next one takes over (free-tier quotas are per model). */
-  GEMINI_MODELS: z.string().default('gemini-3.5-flash,gemini-3.6-flash,gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.8-flash'),
+  // Fastest first: the lite models answer a tool call in ~0.7 s with minimal thinking; the
+  // larger models are backups. Safety never depends on the model (rules are in code).
+  GEMINI_MODELS: z.string().default('gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash'),
+  GEMINI_THINKING: z.enum(['minimal', 'low', 'medium', 'high']).default('minimal'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -287,3 +287,73 @@ describe('cancel_order', () => {
     expect((await bob.c.cancel(order.order_id)).status).toBe(404);
   });
 });
+
+describe('live order status pushed over SSE (G3)', () => {
+  /** Opens the stream on a real port and collects `order` events as they arrive. */
+  async function openStream(token: string, path: string) {
+    const server = app.listen(0);
+    await new Promise((r) => server.once('listening', r));
+    const port = (server.address() as import('node:net').AddressInfo).port;
+    const ctrl = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers: bearer(token), signal: ctrl.signal });
+    const events: any[] = [];
+    let buf = '';
+    const reader = res.body!.getReader();
+    void (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += new TextDecoder().decode(value);
+          let i;
+          while ((i = buf.indexOf('\n\n')) >= 0) {
+            const block = buf.slice(0, i); buf = buf.slice(i + 2);
+            const data = /^data: (.*)$/m.exec(block)?.[1];
+            if (/^event: order$/m.test(block) && data) events.push(JSON.parse(data));
+          }
+        }
+      } catch { /* aborted */ }
+    })();
+    const waitFor = async (pred: (e: any) => boolean, ms = 3000) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) { const hit = events.find(pred); if (hit) return hit; await new Promise((r) => setTimeout(r, 25)); }
+      throw new Error(`no matching event; got ${JSON.stringify(events.map((e) => e.status))}`);
+    };
+    return { res, events, waitFor, close: () => { ctrl.abort(); server.close(); } };
+  }
+
+  it('sends the order at once, then pushes a change the moment it happens', async () => {
+    const { token, preview } = await readyToOrder();
+    const c = api(token);
+    const placed = await c.place({ confirmation_id: preview.confirmation_id });
+    const s = await openStream(token, `/api/orders/${placed.body.order_id}/stream`);
+    try {
+      expect(s.res.headers.get('content-type')).toMatch(/text\/event-stream/);
+      await s.waitFor((e) => e.status === 'PLACED');
+      await c.cancel(placed.body.order_id);
+      const pushed = await s.waitFor((e) => e.status === 'CANCELLED');
+      expect(pushed.order_id).toBe(placed.body.order_id);
+    } finally { s.close(); }
+  });
+
+  it('the latest-order stream follows a new order and a simulator step', async () => {
+    const { token, preview } = await readyToOrder();
+    const c = api(token);
+    const placed = await c.place({ confirmation_id: preview.confirmation_id });
+    const s = await openStream(token, '/api/orders/latest/stream');
+    try {
+      await s.waitFor((e) => e.order_id === placed.body.order_id && e.status === 'PLACED');
+      advanceClock(PLACED_HOLD_MS + 1000);
+      await advanceDueOrders();
+      await s.waitFor((e) => e.order_id === placed.body.order_id && e.status === 'ACCEPTED');
+    } finally { s.close(); }
+  });
+
+  it("refuses another user's order", async () => {
+    const { token, preview } = await readyToOrder();
+    const placed = await api(token).place({ confirmation_id: preview.confirmation_id });
+    const other = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const res = await request(app).get(`/api/orders/${placed.body.order_id}/stream`).set(bearer(other));
+    expect(res.status).toBe(404);
+  });
+});

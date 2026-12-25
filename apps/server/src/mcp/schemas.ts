@@ -153,6 +153,14 @@ export const searchRestaurantsOutput = {
   results: z.array(restaurantOut.extend({ matching_dish_count: z.number(), top_dishes: z.array(dishOut) })),
   note: z.string(),
   query_interpretation: queryInterpretationOut,
+  closest: z
+    .object({
+      word: z.string(),
+      total_matches: z.number(),
+      results: z.array(restaurantOut.extend({ matching_dish_count: z.number(), top_dishes: z.array(dishOut) })),
+    })
+    .optional()
+    .describe('Only when nothing matched the whole query: the best matches for one of its words, under the same filters. Offer these as alternatives.'),
 };
 
 export const getMenuOutput = {

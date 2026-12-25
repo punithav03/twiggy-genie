@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { TrackerPanel } from '../components/TrackerPanel';
-import { api } from './api';
+import { subscribe } from './live';
 import type { Order } from './types';
 
 interface TrackerState {
@@ -20,22 +20,13 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<Order | null>(null);
   const [shown, setShown] = useState<Order | null>(null);
 
-  const poll = useCallback(async () => {
-    try {
-      const o = await api<Order>('/orders/latest');
-      setLive(isLive(o) ? o : null);
-    } catch { setLive(null); }
-  }, []);
-
-  useEffect(() => {
-    void poll();
-    const t = setInterval(poll, 5000);
-    return () => clearInterval(t);
-  }, [poll]);
+  // The latest order, pushed by the server (SSE); re-subscribed after a new order is placed.
+  const [generation, setGeneration] = useState(0);
+  useEffect(() => subscribe('/api/orders/latest/stream', '/orders/latest', (o) => setLive(isLive(o) ? o : null), () => setLive(null)), [generation]);
 
   const open = useCallback((o: Order) => setShown(o), []);
   const close = useCallback(() => setShown(null), []);
-  const notify = useCallback((o: Order) => { setLive(isLive(o) ? o : null); setShown(o); }, []);
+  const notify = useCallback((o: Order) => { setLive(isLive(o) ? o : null); setShown(o); setGeneration((g) => g + 1); }, []);
   const onChange = useCallback((o: Order) => setLive((cur) => (cur && cur.order_id === o.order_id ? (isLive(o) ? o : null) : cur)), []);
 
   const value = useMemo(() => ({ live, open, close, notify }), [live, open, close, notify]);

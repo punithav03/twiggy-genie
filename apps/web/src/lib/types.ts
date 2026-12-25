@@ -110,6 +110,16 @@ export interface MenuResult {
   hidden: { count: number; diet: number; allergen: Record<string, number>; filter: number };
 }
 
+export interface GroupView {
+  code: string;
+  host: string;
+  restaurant: { id: string; name: string; cuisine: string };
+  rules: string;
+  open: boolean;
+  expires_at: string;
+  items: Array<{ id: number; name: string; dish_id: string; dish: string; quantity: number; price: number; mine?: boolean }>;
+}
+
 export interface Meta {
   cities: Array<{ name: string; areas: string[] }>;
   diets: Array<{ value: Diet; label: string }>;

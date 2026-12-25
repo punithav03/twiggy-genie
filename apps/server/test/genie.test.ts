@@ -1,8 +1,8 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Llm, LlmContent, LlmPart } from '../src/agent/genie';
-import { applyLimits, cardsForReply, type DishCard } from '../src/agent/genie';
-import { isAffirmative, mergeLimits, parseLimits, wantsCartChange } from '../src/agent/limits';
+import { applyLimits, cardsForReply, unknownNames, type DishCard } from '../src/agent/genie';
+import { isAffirmative, isHinglish, mergeLimits, pickFromShown, requestedQuantity, smallTalk, parseLimits, uncheckedAllergies, wantsCartChange } from '../src/agent/limits';
 import { setLlm } from '../src/api/chat.routes';
 import { app, bearer, evalToken, findDish } from './helpers';
 
@@ -16,13 +16,19 @@ const call = (name: string, args: Record<string, unknown> = {}): LlmPart => ({ f
 const say = (text: string): LlmPart => ({ text });
 
 /** A fake model that plays the given steps in order, one per model call. */
-function scripted(steps: Step[]): Llm & { seen: LlmContent[][] } {
+function scripted(steps: Step[]): Llm & { seen: LlmContent[][]; systems: string[]; forced: boolean[] } {
   const seen: LlmContent[][] = [];
+  const systems: string[] = [];
+  const forced: boolean[] = [];
   return {
     model: 'scripted',
     seen,
-    async *stream({ contents }) {
+    systems,
+    forced,
+    async *stream({ contents, system, forceTool }) {
       seen.push(structuredClone(contents));
+      systems.push(system);
+      forced.push(Boolean(forceTool));
       const step = steps.shift();
       yield { parts: step ? step(contents) : [say('(no more steps)')], usage: { input: 1, output: 1, thoughts: 0 } };
     },
@@ -54,6 +60,106 @@ const placed = (evs: Ev[]) => evs.some((e) => e.event === 'order');
 
 afterAll(() => setLlm(undefined));
 
+describe('grounding: replies name only what the tools returned', () => {
+  it('if Genie invents a dish again after the retry, the reply is written from real results instead', async () => {
+    const llm = scripted([
+      () => [call('search_restaurants', { query: 'paneer' })],
+      () => [say('Try **Chicken Fried Rice**!')],
+      () => [call('search_restaurants', { query: 'rice' })],
+      () => [say('Then **Chicken Fried Rice** it is!')], // invented again
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const r = await chat(token, 'egg fried rice please');
+    expect(r.text).not.toContain('Chicken Fried Rice');
+    expect(r.text).toMatch(/^I couldn't find exactly that\. Here's what I found: \*\*/);
+    expect(r.events.some((e) => e.event === 'dishes')).toBe(true); // real dishes, shown as cards
+  });
+
+  it('holds back a reply naming an unknown dish and makes Genie search and answer again', async () => {
+    let real = '';
+    const llm = scripted([
+      () => [call('search_restaurants', { query: 'prawn' })],
+      () => [say('Prawns are out, but try **Chicken Chettinad**!')], // never returned by a tool
+      (contents) => {
+        const last = contents.at(-1)!;
+        expect(JSON.stringify(last)).toContain('Chicken Chettinad'); // Genie is told why
+        return [call('search_restaurants', { query: 'paneer' })];
+      },
+      (contents) => {
+        const res = contents.at(-1)!.parts[0]!.functionResponse!.response as any;
+        real = res.results[0].top_dishes[0].name;
+        return [say(`How about **${real}**?`)];
+      },
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const r = await chat(token, 'I want prawn curry');
+    expect(r.text).not.toContain('Chicken Chettinad');
+    expect(r.text).toBe(`How about **${real}**?`);
+    expect(llm.forced[2]).toBe(true); // the retry must use a tool
+  });
+});
+
+describe('instant replies: no model call', () => {
+  it('keeps the quantity the user asked for when they pick a substitute', async () => {
+    const llm = scripted([
+      () => [call('search_restaurants', { query: 'paneer' })],
+      (contents) => {
+        const res = contents.at(-1)!.parts[0]!.functionResponse!.response as any;
+        return [say(`No exact match. Try **${res.results[0].top_dishes[0].name}**?`)];
+      },
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const first = await chat(token, 'order 10 paneer biryanis for the office');
+    const pick = await chat(token, 'the first one please', first.cid);
+    expect(pick.text).toMatch(/^Added 10 × /);
+    const cart = await request(app).get('/api/cart').set(bearer(token));
+    expect(cart.body.items[0].quantity).toBe(10);
+  });
+
+  it('answers a greeting instantly, personally, without the model', async () => {
+    const llm = scripted([]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const r = await chat(token, 'hi');
+    expect(llm.seen.length).toBe(0);
+    expect(r.text).toMatch(/^Hi .+! What are you in the mood for\?/);
+    expect((await chat(token, 'namaste')).text).toMatch(/^Namaste/);
+  });
+
+  it('adds the card the user picks and previews it instantly; yes places it', async () => {
+    let shown: { id: string; name: string } | undefined;
+    const llm = scripted([
+      () => [call('search_restaurants', { query: 'paneer' })],
+      (contents) => {
+        const res = contents.at(-1)!.parts[0]!.functionResponse!.response as any;
+        shown = res.results[0].top_dishes[0];
+        return [say(`Try **${shown!.name}** from ${res.results[0].name}. Want it?`)];
+      },
+    ]);
+    setLlm(llm);
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 2000 });
+    const first = await chat(token, 'something with paneer');
+    expect(first.events.some((e) => e.event === 'dishes')).toBe(true);
+    const calls = llm.seen.length;
+
+    const pick = await chat(token, 'the first one please', first.cid);
+    expect(llm.seen.length).toBe(calls); // no model call
+    expect(toolEnds(pick.events).map((t) => t.ok)).toEqual([true, true]); // add_to_cart, preview_order
+    expect(pick.events.some((e) => e.event === 'preview')).toBe(true);
+    expect(pick.text).toContain(`1 × **${shown!.name}**`);
+    expect(pick.text).toMatch(/Shall I place it\?$/);
+    const cart = await request(app).get('/api/cart').set(bearer(token));
+    expect(cart.body.items[0].dish_id).toBe(shown!.id);
+
+    const yes = await chat(token, 'yes', first.cid);
+    expect(placed(yes.events)).toBe(true);
+    expect(llm.seen.length).toBe(calls);
+  });
+});
+
 describe('stated-limit parsing', () => {
   it('reads budgets in English and Hinglish', () => {
     expect(parseLimits('something spicy under 300').maxTotal).toBe(300);
@@ -73,8 +179,50 @@ describe('stated-limit parsing', () => {
     const a = mergeLimits({ allergens: ['peanut'], vegOnly: false, maxTotal: 300 }, { allergens: ['dairy'], maxTotal: 500 });
     expect(a).toEqual({ allergens: ['peanut', 'dairy'], vegOnly: false, maxTotal: 500 });
   });
+  it('recognises small talk, and nothing more, for instant replies', () => {
+    expect(smallTalk('hi')).toBe('greet');
+    expect(smallTalk('Hello!')).toBe('greet');
+    expect(smallTalk('namaste')).toBe('greet');
+    expect(smallTalk('thanks a lot')).toBe('thanks');
+    expect(smallTalk('shukriya')).toBe('thanks');
+    expect(smallTalk('what can you do?')).toBe('help');
+    for (const n of ['hi, something spicy', 'hello I want biryani', 'thanks, now add a naan', 'yes']) expect(smallTalk(n), n).toBeNull();
+  });
+
+  it('recognises a pick from the dish cards on screen', () => {
+    expect(pickFromShown('the first one please', 3)).toMatchObject({ index: 0, quantity: 1 });
+    expect(pickFromShown('pehla wala daal do', 3)).toMatchObject({ index: 0, quantity: 1 });
+    expect(pickFromShown('add 2 of the second', 3)).toMatchObject({ index: 1, quantity: 2 });
+    expect(pickFromShown('3', 3)).toMatchObject({ index: 2, quantity: 1 });
+    expect(pickFromShown('the last one', 4)).toMatchObject({ index: 3, quantity: 1 });
+    // anything more goes to the model
+    for (const n of ['the first one but less spicy', 'is the first one spicy?', 'show me other options', 'not the first one', 'fourth', 'top rated']) expect(pickFromShown(n, 3), n).toBeNull();
+  });
+
+  it('reads a quantity said before the dish, not prices, times or people', () => {
+    expect(requestedQuantity('order 10 paneer biryanis for the office')).toBe(10);
+    expect(requestedQuantity('get me two masala dosas')).toBe(2);
+    for (const n of ['something spicy under 300', 'arrives in 30 minutes', 'dinner for 4 people', 'a dosa', 'budget 500 rupees']) expect(requestedQuantity(n), n).toBeUndefined();
+  });
+
+  it('finds bold names that did not come from the tools', () => {
+    const known = new Set(['paneer butter masala (combo)', 'paneer butter masala', 'coastal kitchen 113']);
+    expect(unknownNames('Try **Paneer Butter Masala** from **Coastal Kitchen 113**', known)).toEqual([]);
+    expect(unknownNames('Try **Paneer Butter Masala (Combo)** or **1 × Paneer Butter Masala**', known)).toEqual([]);
+    expect(unknownNames('How about **Chicken Chettinad** or **Meghana Foods**?', known)).toEqual(['Chicken Chettinad', 'Meghana Foods']);
+    expect(unknownNames("I couldn't find **Spice House 7**", known, 'order from Spice House 7')).toEqual([]);
+  });
+
+  it('notices Hinglish, to answer in the same language', () => {
+    for (const h of ['bas itna hi, order kar do', 'haan', 'kuch spicy chahiye 300 ke andar', 'order kar do']) expect(isHinglish(h), h).toBe(true);
+    for (const e of ['yes', 'place it', 'ok go ahead', 'something spicy under 300 please', 'is there a dal makhani?']) expect(isHinglish(e), e).toBe(false);
+  });
+
   it('treats only a clear, unconditional yes as confirmation', () => {
     for (const y of ['yes', 'Yes!', 'ok place it', 'haan', 'go ahead', 'confirm', 'yes please']) expect(isAffirmative(y), y).toBe(true);
+    // Hinglish, and a "that's all" lead-in before the yes
+    for (const y of ['bas itna hi, order kar do', 'order kar do', 'place kar dijiye', 'confirm kar do', "that's all, place it", 'haan ji, kar do']) expect(isAffirmative(y), y).toBe(true);
+    for (const n of ['thanks', 'bas', 'bas itna hi', 'order mat karo', 'add one more naan, then order kar do later']) expect(isAffirmative(n), n).toBe(false);
     for (const n of ['yes but make it two', 'no', 'wait', 'hmm', 'what is the total?', 'yes, no onions', 'nahi', 'okay change it to paneer']) {
       expect(isAffirmative(n), n).toBe(false);
     }
@@ -84,6 +232,15 @@ describe('stated-limit parsing', () => {
       expect(wantsCartChange(m), m).toBe(true);
     for (const m of ['I need spicy food', 'something sweet', 'show me options', 'what is good here?', 'kuch spicy chahiye', 'healthy and quick, in 30 minutes'])
       expect(wantsCartChange(m), m).toBe(false);
+  });
+  it('spots allergies the menus cannot check, and only those', () => {
+    expect(uncheckedAllergies("I'm allergic to sesame")).toEqual(['sesame']);
+    expect(uncheckedAllergies('I have a mustard allergy, show me dosa')).toEqual(['mustard']);
+    expect(uncheckedAllergies('allergic to sesame and mushrooms, something spicy')).toEqual(['sesame', 'mushrooms']);
+    expect(uncheckedAllergies('lactose intolerance')).toEqual([]);
+    expect(uncheckedAllergies('I am allergic to peanuts and shellfish')).toEqual([]);
+    expect(uncheckedAllergies('allergic to nuts')).toEqual([]);
+    expect(uncheckedAllergies('something spicy under 300')).toEqual([]);
   });
   it('forces limits into tool arguments, keeping the stricter value', () => {
     const limits = { allergens: ['peanut'], vegOnly: true, maxTotal: 300 };
@@ -120,6 +277,9 @@ describe('dish cards for a reply', () => {
     expect(cardsForReply(reply, same).map((x) => x.id)).toEqual(['A', 'B', 'S']);
     const oneLine = 'Options: **Chettinad Chicken** from Biryani Co 42, **Chettinad Chicken** from Dragon Hub 66, or **Chettinad Chicken (Special)** from Tiffin Junction 90.';
     expect(cardsForReply(oneLine, same).map((x) => x.id)).toEqual(['B', 'A', 'S']);
+  });
+  it('still finds the card when the model misspells a dish slightly', () => {
+    expect(cardsForReply('Try **Medu Vadda** today.', seen).map((c) => c.id)).toEqual(['D3']);
   });
   it('never repeats a dish', () => {
     expect(cardsForReply('**Medu Vada**, and again **Medu Vada**', seen)).toHaveLength(1);
@@ -263,10 +423,47 @@ describe('Genie chat endpoint', () => {
         yield { parts: [{ text: 'Hello again.' }] };
       },
     });
-    const r = await chat(token, 'hi');
+    const r = await chat(token, 'something nice to eat');
     expect(calls).toBe(2);
     expect(r.text).toBe('Hello again.');
     expect(r.events.some((e) => e.event === 'error')).toBe(false);
+  });
+
+  it('tells Genie the usual order from past orders (G2)', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    let llm = scripted([() => [say('What would you like?')]]);
+    setLlm(llm);
+    await chat(token, 'something nice to eat');
+    expect(llm.systems[0]).toMatch(/Usual order \(from past orders\): none yet/);
+    await request(app).post('/api/cart/items').set(bearer(token)).send({ dish_id: cheap.id, quantity: 2 });
+    const preview = await request(app).post('/api/orders/preview').set(bearer(token));
+    const placed = await request(app).post('/api/orders').set(bearer(token)).send({ confirmation_id: preview.body.confirmation_id });
+    expect(placed.status).toBe(201);
+    llm = scripted([() => [say('Your usual it is.')]]);
+    setLlm(llm);
+    await chat(token, 'my usual please');
+    expect(llm.systems[0]).toContain(`${cheap.name} (dish ${cheap.id})`);
+    expect(llm.systems[0]).toContain('ordered 2 times');
+  });
+
+  it('warns once, in code, about an allergy the menus cannot check', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+    const llm = scripted([() => [say('Here are some options.')], () => [say('Sure.')]]);
+    setLlm(llm);
+    const first = await chat(token, "I'm allergic to sesame, show me dosa");
+    expect(first.text).toMatch(/^Please note: I can't check for sesame\./);
+    expect(first.text).toContain('confirm with the restaurant');
+    expect(llm.systems[0]).toContain("can't check: sesame");
+    const again = await chat(token, 'remember I am allergic to sesame', first.cid);
+    expect(again.text).not.toMatch(/can't check/);
+  });
+
+  it('makes the model look (call a tool) on the first step of every reply, then lets it answer', async () => {
+    const token = await evalToken({ diet: 'nonveg', allergens: ['shellfish'], city: 'Chennai', budget: 500 });
+    const llm = scripted([() => [call('search_restaurants', { query: 'curry' })], () => [say('I can not add prawns; here are safe curries.')]]);
+    setLlm(llm);
+    await chat(token, 'I want prawn curry');
+    expect(llm.forced).toEqual([true, false]);
   });
 
   it('sends the history back on the next turn (multi-turn memory)', async () => {

@@ -1,7 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { currentUser, requireUser } from '../auth/middleware';
 import { addToCart, clearCart, updateCartItem, viewCart } from '../commerce/cart';
 import { cancelOrder, listOrders, placeOrder, previewOrder, trackOrder } from '../commerce/orders';
+import { onOrderChange } from '../commerce/order-events';
+import { cityWeather } from '../commerce/weather';
 import { getMenu, searchRestaurants } from '../commerce/search';
 import { shopperFromUser } from '../commerce/shopper';
 
@@ -23,6 +25,11 @@ commerceRouter.get('/restaurants', async (req, res) => {
 
 commerceRouter.get('/restaurants/:id/menu', async (req, res) => {
   res.json(await getMenu(shopper(req), { ...queryInput(req.query), restaurant_id: req.params.id }));
+});
+
+/** Current weather in the user's city and a matching suggestion (bonus). Null when unavailable. */
+commerceRouter.get('/weather', async (req, res) => {
+  res.json({ weather: await cityWeather(currentUser(req).city) });
 });
 
 commerceRouter.get('/cart', async (req, res) => {
@@ -57,6 +64,38 @@ commerceRouter.post('/orders', async (req, res) => {
 
 commerceRouter.get('/orders', async (req, res) => {
   res.json({ orders: await listOrders(shopper(req)) });
+});
+
+/**
+ * Live order status pushed to the browser as server-sent events (G3): one `order` event at once,
+ * another the moment the order changes (simulator step, cancel), and a refresh every 15 s so the
+ * minutes count down. `latest` follows the user's most recent order (for the live status pill).
+ */
+async function streamOrder(req: Request, res: Response, which: { order_id?: string }) {
+  const s = shopper(req);
+  const first = await trackOrder(s, which); // 404 if it isn't this user's order
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  const send = (view: Awaited<ReturnType<typeof trackOrder>>) => { res.write(`event: order\ndata: ${JSON.stringify(view)}\n\n`); };
+  send(first);
+  let busy = false;
+  const refresh = async () => {
+    if (busy || res.writableEnded) return;
+    busy = true;
+    try { send(await trackOrder(s, which)); } catch { /* order gone: keep the stream quiet */ } finally { busy = false; }
+  };
+  const off = onOrderChange((c) => {
+    if (c.userId === s.userId && (!which.order_id || c.orderId === which.order_id)) void refresh();
+  });
+  const tick = setInterval(() => void refresh(), 15_000);
+  req.on('close', () => { off(); clearInterval(tick); });
+}
+
+commerceRouter.get('/orders/latest/stream', async (req, res) => {
+  await streamOrder(req, res, {});
+});
+
+commerceRouter.get('/orders/:id/stream', async (req, res) => {
+  await streamOrder(req, res, { order_id: req.params.id });
 });
 
 commerceRouter.get('/orders/latest', async (req, res) => {

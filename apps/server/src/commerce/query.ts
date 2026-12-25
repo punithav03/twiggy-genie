@@ -7,7 +7,7 @@ import type { Catalog } from './catalog';
  * cuisine and restaurant-name words):
  *   1. exact word                      "paneer"   -> paneer
  *   2. known synonym (Hindi/regional)  "murgh"    -> chicken
- *   3. filler word, ignored            "something", "spicy", "lunch"
+ *   3. filler or diet word, ignored    "something", "spicy", "lunch", "jain", "gluten free"
  *   4. closest word by edit distance   "paner"    -> paneer, "biriyani" -> biryani
  *   5. unique prefix                   "biry"     -> biryani
  * Unknown words are kept, so a search for food we do not sell honestly finds nothing.
@@ -39,6 +39,18 @@ const FILLER = new Set([
   'tasty', 'yummy', 'best', 'cheap', 'quick', 'fast', 'light', 'heavy', 'hot', 'spicy', 'mild', 'less', 'more',
   'under', 'below', 'near', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'today', 'now', 'kuch', 'chahiye',
   'khana', 'aur', 'ke', 'ka', 'ki', 'andar', 'wala', 'wali',
+]);
+
+/**
+ * Diet and allergy words describe constraints, not dishes: no dish is called "Jain" or "gluten".
+ * The profile and the exclude_allergens / veg_only filters already apply them, so as query words
+ * they would only hide everything. ("veg" and "egg" stay: they are in real dish names.)
+ * Found by the evals: "jain food, gluten free" searched for a dish named "jain" and found 0.
+ */
+const DIET_WORDS = new Set([
+  'jain', 'vegetarian', 'vegan', 'eggetarian', 'nonveg', 'non', 'pure', 'satvik', 'sattvic',
+  'gluten', 'dairy', 'nut', 'nuts', 'peanut', 'peanuts', 'soy', 'soya', 'shellfish', 'lactose',
+  'free', 'allergy', 'allergic', 'allergen', 'allergens', 'friendly', 'safe',
 ]);
 
 export interface QueryInterpretation {
@@ -124,7 +136,11 @@ export function interpretQuery(query: string | undefined, catalog: Catalog): { t
 
   for (const raw of tokenize(query)) {
     if (raw.length < 2 || /^\d+$/.test(raw)) continue;
-    if (vocab.words.has(raw)) {
+    // Filler words are dropped before the vocabulary check. "food" is the one filler that is also a
+    // catalogue word (the "Street Food" cuisine), so it counts only next to "street".
+    if (DIET_WORDS.has(raw) || (FILLER.has(raw) && !(raw === 'food' && /\bstreet\b/i.test(query)))) {
+      ignored.push(raw);
+    } else if (vocab.words.has(raw)) {
       tokens.push(raw);
     } else if (SYNONYMS[raw]) {
       tokens.push(SYNONYMS[raw]);

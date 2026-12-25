@@ -133,6 +133,37 @@ export const cartItems = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.dishId] })],
 );
 
+// ---------------------------------------------------------------- group orders (bonus)
+
+/** A shared link where friends add dishes to the host's cart. The host reviews and places it. */
+export const groupOrders = pgTable(
+  'group_orders',
+  {
+    code: text('code').primaryKey(),
+    hostUserId: uuid('host_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    restaurantId: text('restaurant_id').notNull().references(() => restaurants.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+  },
+  (t) => [index('group_orders_host_idx').on(t.hostUserId)],
+);
+
+/** Who added what to a group order (the dishes themselves live in the host's cart). */
+export const groupItems = pgTable(
+  'group_items',
+  {
+    id: serial('id').primaryKey(),
+    code: text('code').notNull().references(() => groupOrders.code, { onDelete: 'cascade' }),
+    guestId: text('guest_id').notNull(),
+    guestName: text('guest_name').notNull(),
+    dishId: text('dish_id').notNull().references(() => dishes.id),
+    quantity: integer('quantity').notNull(),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('group_items_code_idx').on(t.code)],
+);
+
 // ---------------------------------------------------------------- orders
 
 /** Created by preview_order. place_order must present a valid, unused, unexpired id. */

@@ -9,7 +9,7 @@ import { AppError } from '../lib/errors';
 
 export const chatRouter = Router();
 
-let llm: Llm | undefined = env.GEMINI_API_KEY ? createGemini(env.GEMINI_API_KEY.split(',').map((k) => k.trim()).filter(Boolean), env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean)) : undefined;
+let llm: Llm | undefined = env.GEMINI_API_KEY ? createGemini(env.GEMINI_API_KEY.split(',').map((k) => k.trim()).filter(Boolean), env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean), env.GEMINI_THINKING) : undefined;
 /** Tests and evals can swap in a scripted model. */
 export function setLlm(next: Llm | undefined) { llm = next; }
 

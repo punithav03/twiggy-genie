@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { db } from '../db/client';
 import { orderEvents, orders, type Order } from '../db/schema';
 import { clock } from '../lib/clock';
+import { orderChanged } from './order-events';
 
 /**
  * Order status simulator (PRD 6.11).
@@ -98,6 +99,7 @@ export function stageProgress(order: Order, now: Date): number {
 export async function advanceDueOrders(): Promise<number> {
   let steps = 0;
   for (;;) {
+    const changed: Array<{ orderId: string; userId: string }> = [];
     const advanced = await db.transaction(async (tx) => {
       const now = clock.now();
       const due = await tx
@@ -119,9 +121,11 @@ export async function advanceDueOrders(): Promise<number> {
           .set({ status: next, updatedAt: at, nextTransitionAt: hold === null ? null : new Date(at.getTime() + hold) })
           .where(eq(orders.id, order.id));
         await tx.insert(orderEvents).values({ orderId: order.id, status: next, at });
+        changed.push({ orderId: order.id, userId: order.userId });
       }
       return due.length;
     });
+    for (const c of changed) orderChanged(c); // after commit: push to open streams
     steps += advanced;
     if (advanced === 0) return steps;
   }

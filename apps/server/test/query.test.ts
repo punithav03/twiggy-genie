@@ -96,3 +96,50 @@ describe('search and menu with typos', () => {
     expect(res.body.total_matches).toBe(0);
   });
 });
+
+describe('diet and allergy words in a query (found by the evals)', () => {
+  it('ignores them as dish words', async () => {
+    const catalog = await getCatalog();
+    const r = interpretQuery('Jain gluten free food', catalog);
+    expect(r.tokens).toEqual([]);
+    expect(r.interpretation?.ignored).toEqual(expect.arrayContaining(['jain', 'gluten', 'free']));
+    expect(interpretQuery('veg manchurian', catalog).tokens).toEqual(expect.arrayContaining(['manchurian']));
+    expect(interpretQuery('egg biryani', catalog).tokens).toEqual(expect.arrayContaining(['egg', 'biryani']));
+    expect(interpretQuery('street food', catalog).tokens).toEqual(expect.arrayContaining(['street', 'food']));
+  });
+
+  it('a Jain, gluten-free user searching "Jain gluten free" finds safe dishes', async () => {
+    const token = await evalToken({ diet: 'jain', allergens: ['gluten'], city: 'Delhi' });
+    const res = await request(app).get('/api/restaurants?query=Jain%20gluten%20free&exclude_allergens=gluten').set(bearer(token));
+    expect(res.status).toBe(200);
+    expect(res.body.total_matches).toBeGreaterThan(0);
+    for (const r of res.body.results) for (const d of r.top_dishes) {
+      expect(d.veg_type).toBe('veg');
+      expect(d.jain_friendly).toBe(true);
+      expect(d.allergens).not.toContain('gluten');
+    }
+  });
+});
+
+describe('closest matches when nothing matches the whole query', () => {
+  it('offers paneer dishes to a Pune vegetarian asking for paneer biryani (none exist there)', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Pune', budget: 400 });
+    const r = await request(app).get('/api/restaurants').query({ query: 'paneer biryani' }).set(bearer(token));
+    expect(r.status).toBe(200);
+    expect(r.body.total_matches).toBe(0);
+    expect(r.body.closest.word).toBe('paneer');
+    const dishes = r.body.closest.results.flatMap((x: any) => x.top_dishes);
+    expect(dishes.length).toBeGreaterThan(0);
+    for (const d of dishes) {
+      expect(d.name.toLowerCase()).toContain('paneer');
+      expect(d.veg_type).toBe('veg'); // the same safety filters apply
+    }
+  });
+
+  it('adds nothing when the query matched', async () => {
+    const token = await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 400 });
+    const r = await request(app).get('/api/restaurants').query({ query: 'masala dosa' }).set(bearer(token));
+    expect(r.body.total_matches).toBeGreaterThan(0);
+    expect(r.body.closest).toBeUndefined();
+  });
+});

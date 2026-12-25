@@ -15,6 +15,13 @@
       "when": 1797849164691,
       "tag": "0001_mighty_red_skull",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798182282013,
+      "tag": "0002_group_orders",
+      "breakpoints": true
     }
   ]
 }

@@ -80,7 +80,10 @@ export function createTwiggyMcpServer(user: User): McpServer {
         const list = r.results.map((x) => `${x.id} ${x.name} (${x.cuisine}, ${x.rating}★, ~${x.eta_minutes} min)`).join('; ');
         const fixed = r.query_interpretation?.corrections.map((c) => `"${c.from}" -> "${c.to}"`).join(', ');
         const note = fixed ? ` Searched for "${r.query_interpretation!.used}" (corrected ${fixed}).` : '';
-        return ok(`${r.total_matches} restaurant(s) in ${r.city} match.${note} ${list}`, r);
+        const closest = r.closest
+          ? ` Nothing matched the whole query; closest matches for "${r.closest.word}": ${r.closest.results.map((x) => `${x.id} ${x.name} (${x.top_dishes.map((d) => `${d.name} ₹${d.price}`).join(', ')})`).join('; ')}.`
+          : '';
+        return ok(`${r.total_matches} restaurant(s) in ${r.city} match.${note} ${list}${closest}`, r);
       }),
   );
 

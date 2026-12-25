@@ -4,8 +4,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { dishBaseName, normalizeAllergens, type Diet } from '@twiggy/shared';
 import type { User } from '../db/schema';
+import { listOrders } from '../commerce/orders';
+import { editDistance } from '../commerce/query';
+import { shopperFromUser } from '../commerce/shopper';
+import { cityWeather } from '../commerce/weather';
 import { createTwiggyMcpServer } from '../mcp/tools';
-import { isAffirmative, mergeLimits, parseLimits, wantsCartChange, type StatedLimits } from './limits';
+import { isAffirmative, isHinglish, mergeLimits, parseLimits, pickFromShown, requestedQuantity, smallTalk, uncheckedAllergies, uncheckedAllergyWarning, wantsCartChange, type SmallTalk, type StatedLimits } from './limits';
 import { systemPrompt } from './prompt';
 
 /**
@@ -31,7 +35,8 @@ export interface LlmUsage { input: number; output: number; thoughts: number }
 export interface LlmChunk { parts: LlmPart[]; usage?: LlmUsage }
 export interface Llm {
   readonly model: string;
-  stream(req: { system: string; contents: LlmContent[]; tools: LlmTool[]; signal?: AbortSignal }): AsyncIterable<LlmChunk>;
+  /** forceTool: the model must call a tool (not answer from memory) in this step. */
+  stream(req: { system: string; contents: LlmContent[]; tools: LlmTool[]; signal?: AbortSignal; forceTool?: boolean }): AsyncIterable<LlmChunk>;
 }
 
 // ------------------------------------------------------------------ events (sent to the browser as SSE)
@@ -60,13 +65,15 @@ export function cardsForReply(text: string, seen: Map<string, DishCard[]>, max =
   const lower = text.toLowerCase();
   for (const m of text.matchAll(/\*\*([^*]{2,80})\*\*/g)) {
     const named = m[1]!.trim().toLowerCase();
-    const options = [...(seen.get(named) ?? []), ...(seen.get(dishBaseName(named)) ?? [])].filter((o) => !out.some((c) => c.id === o.id));
+    // Tolerate a small spelling slip by the model ("Gulub Jamun" for "Gulab Jamun").
+    const key = seen.has(named) || seen.has(dishBaseName(named)) ? named : [...seen.keys()].find((k) => k.length >= 6 && editDistance(k, named) <= 2) ?? named;
+    const options = [...(seen.get(key) ?? []), ...(seen.get(dishBaseName(key)) ?? [])].filter((o) => !out.some((c) => c.id === o.id));
     if (!options.length) continue;
     // The restaurant is named right after the dish ("**X** from Y - ₹228"): read only that line.
     const from = m.index! + m[0].length;
     const stops = [text.indexOf('\n', from), text.indexOf('**', from)].filter((i) => i !== -1);
     const context = text.slice(from, stops.length ? Math.min(...stops) : undefined).toLowerCase();
-    const exact = (o: DishCard) => o.name.toLowerCase() === named;
+    const exact = (o: DishCard) => o.name.toLowerCase() === key;
     const here = (o: DishCard) => context.includes(o.restaurant_name.toLowerCase());
     const pick = options.find((o) => exact(o) && here(o)) ?? options.find(here) ?? options.find(exact) ?? options[0]!;
     out.push(pick);
@@ -95,6 +102,16 @@ export interface Conversation {
   yesSinceLastPreview: number;
   /** The cart as Genie last saw it, to notice changes the user made themselves. */
   lastCart?: string;
+  /** Allergies the user named that the data can't check (warned once each). */
+  unchecked: string[];
+  /** The dish cards shown with Genie's last reply, so "the first one" can be added instantly. */
+  lastCards?: DishCard[];
+  /** A quantity the user asked for that isn't in the cart yet ("10 paneer biryanis"), kept for a substitute. */
+  wantedQuantity?: { quantity: number; turn: number };
+  /** User messages so far. */
+  turns: number;
+  /** Every dish and restaurant name that came from Twiggy's tools in this conversation (lowercase). */
+  known: Set<string>;
   updatedAt: number;
 }
 
@@ -108,7 +125,7 @@ export function getConversation(userId: string, id?: string): Conversation {
   const existing = id ? store.get(id) : undefined;
   if (existing && existing.userId === userId) return existing;
   if (store.size >= MAX_CONVERSATIONS) store.delete(store.keys().next().value!);
-  const conv: Conversation = { id: randomUUID(), userId, contents: [], limits: { allergens: [], vegOnly: false }, yesSinceLastPreview: 0, updatedAt: now };
+  const conv: Conversation = { id: randomUUID(), userId, contents: [], limits: { allergens: [], vegOnly: false }, unchecked: [], yesSinceLastPreview: 0, known: new Set(), turns: 0, updatedAt: now };
   store.set(conv.id, conv);
   return conv;
 }
@@ -164,11 +181,44 @@ function withoutImages(v: unknown): unknown {
   return v;
 }
 
+/** Fields worth keeping from old tool results: enough to answer "add the paneer one", far fewer tokens. */
+const KEEP_FIELDS = new Set(['closest', 'word', 'id', 'name', 'price', 'total', 'status', 'order_id', 'restaurant', 'results', 'top_dishes', 'dishes', 'items', 'quantity', 'error', 'code', 'message', 'eta_minutes', 'is_open', 'veg_type', 'confirmation_id']);
+export function compactResult(v: unknown, depth = 0): unknown {
+  if (Array.isArray(v)) return v.slice(0, depth === 0 ? 8 : 5).map((x) => compactResult(x, depth + 1));
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => KEEP_FIELDS.has(k)).map(([k, x]) => [k, compactResult(x, depth + 1)]));
+  }
+  return v;
+}
+/** Tool results older than the last few messages are shrunk: each turn sends less, so the model answers sooner. */
+const FULL_RECENT = 6;
+
 function trimHistory(contents: LlmContent[]) {
+  for (let i = 0; i < contents.length - FULL_RECENT; i++) {
+    const c = contents[i]!;
+    if (c.role !== 'user' || !c.parts.some((p) => p.functionResponse)) continue;
+    contents[i] = { ...c, parts: c.parts.map((p) => (p.functionResponse ? { ...p, functionResponse: { ...p.functionResponse, response: compactResult(p.functionResponse.response) as Record<string, unknown> } } : p)) };
+  }
   if (contents.length <= MAX_HISTORY) return;
   let start = contents.length - MAX_HISTORY;
   while (start < contents.length && !(contents[start]!.role === 'user' && contents[start]!.parts.some((p) => p.text !== undefined))) start++;
   contents.splice(0, start);
+}
+
+/**
+ * "Your usual" (G2): the dish this user has ordered most often (ties: most recent), from past
+ * orders that weren't cancelled. Safety is still checked by the tools when it is added.
+ */
+export async function usualOrder(user: User): Promise<string> {
+  const past = (await listOrders(shopperFromUser(user))).filter((o) => o.status !== 'CANCELLED');
+  const counts = new Map<string, { n: number; name: string; restaurant: string; restaurantId: string; dishId: string }>();
+  for (const o of past) for (const i of o.items) {
+    const c = counts.get(i.dish_id) ?? { n: 0, name: i.name, restaurant: o.restaurant.name, restaurantId: o.restaurant.id, dishId: i.dish_id };
+    c.n += i.quantity;
+    counts.set(i.dish_id, c);
+  }
+  const best = [...counts.values()].sort((a, b) => b.n - a.n)[0];
+  return best ? `${best.name} (dish ${best.dishId}) from ${best.restaurant} (restaurant ${best.restaurantId}), ordered ${best.n} time${best.n > 1 ? 's' : ''}` : 'none yet';
 }
 
 // ------------------------------------------------------------------ one turn
@@ -182,6 +232,69 @@ export interface TurnInput {
   signal?: AbortSignal;
 }
 
+/** Collects every dish, restaurant and cuisine name in a tool result (lowercase). */
+export function collectNames(v: unknown, into: Set<string>, depth = 0): void {
+  if (depth > 6 || !v || typeof v !== 'object') return;
+  if (Array.isArray(v)) { for (const x of v) collectNames(x, into, depth + 1); return; }
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if ((k === 'name' || k === 'cuisine') && typeof x === 'string') {
+      into.add(x.toLowerCase());
+      into.add(dishBaseName(x).toLowerCase());
+    } else if (typeof x === 'object') collectNames(x, into, depth + 1);
+  }
+}
+
+/**
+ * Bold names in a reply that never came from Twiggy's tools in this conversation: dishes or
+ * restaurants the model knows from elsewhere ("Chicken Chettinad", a real city restaurant).
+ */
+export function unknownNames(text: string, known: Set<string>, userSaid = ''): string[] {
+  const said = userSaid.toLowerCase();
+  const out: string[] = [];
+  for (const m of text.matchAll(/\*\*([^*\n]{2,70})\*\*/g)) {
+    const name = m[1]!.replace(/^\d+\s*[×x]\s*/i, '').trim().toLowerCase();
+    if (!/[a-z]/.test(name) || said.includes(name)) continue; // the user's own words may be repeated
+    const base = dishBaseName(name).toLowerCase();
+    const ok = known.has(name) || known.has(base) || [...known].some((k) => k.length >= 5 && (k.includes(base) || base.includes(k)));
+    if (!ok) out.push(m[1]!.trim());
+  }
+  return [...new Set(out)];
+}
+
+/** A reply built only from dishes the tools returned this turn: the last resort against invented names. */
+export function groundedFallback(seen: Map<string, DishCard[]>, hinglish: boolean): string {
+  const unique = new Map<string, DishCard>();
+  for (const list of seen.values()) for (const c of list) if (!unique.has(c.id)) unique.set(c.id, c);
+  const top = [...unique.values()].sort((a, b) => b.rating - a.rating).slice(0, 3);
+  if (!top.length) {
+    return hinglish
+      ? 'Yeh abhi Twiggy par nahi mila. Koi aur dish, cuisine ya budget bataiye, main phir se dhoondhta hoon.'
+      : "I couldn't find that on Twiggy right now. Tell me another dish, a cuisine or a budget and I'll look again.";
+  }
+  const list = top.map((c) => `**${c.name}** from ${c.restaurant_name} (₹${c.price})`).join(', ');
+  return hinglish
+    ? `Bilkul wahi nahi mila. Yeh mil gaye: ${list}. Inme se koi chahiye?`
+    : `I couldn't find exactly that. Here's what I found: ${list}. Would you like one of these?`;
+}
+
+/** Instant replies for greetings, thanks, help and goodbye: personal, short, in the user's language. */
+export function smallTalkReply(kind: SmallTalk, user: User, usual: string, hinglish: boolean): string {
+  const first = user.name.split(' ')[0] ?? user.name;
+  const usualName = /^(.+?) \(dish /.exec(usual)?.[1];
+  switch (kind) {
+    case 'greet':
+      return hinglish
+        ? `Namaste ${first}! Aaj kya khane ka mann hai? Bataiye kya chahiye, budget ya kitni jaldi, jaise "kuch spicy 300 ke andar".${usualName ? ` Ya "my usual" boliye: ${usualName}.` : ''}`
+        : `Hi ${first}! What are you in the mood for? Tell me a craving, a budget or how soon, like "something spicy under ₹300".${usualName ? ` Or say "my usual" for ${usualName}.` : ''}`;
+    case 'thanks':
+      return hinglish ? 'Koi baat nahi! Khane ka mazaa lijiye.' : "You're welcome! Enjoy your meal.";
+    case 'bye':
+      return hinglish ? `Bye ${first}! Bhookh lage toh wapas aaiye.` : `Bye ${first}! Come back when you're hungry.`;
+    case 'help':
+      return `I'm Genie. I find dishes that fit your diet and allergies, fill your cart when you choose, and place the order only after you say yes. Try "something spicy under ₹300", "my usual" or "where is my order?".`;
+  }
+}
+
 export async function runTurn({ user, conversation: conv, message, llm, emit, signal }: TurnInput): Promise<void> {
   const started = Date.now();
   const usage: LlmUsage = { input: 0, output: 0, thoughts: 0 };
@@ -193,9 +306,20 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
 
   // Code-level state from the user's own words (never from tool output).
   conv.limits = mergeLimits(conv.limits, parseLimits(message));
+  conv.turns++;
+  const asked = requestedQuantity(message);
+  if (asked) conv.wantedQuantity = { quantity: asked, turn: conv.turns };
+  // Kept for the reply that offers a substitute and the pick after it, not for later requests.
+  if (conv.wantedQuantity && conv.turns - conv.wantedQuantity.turn > 2) conv.wantedQuantity = undefined;
+  // Allergies the menus don't record: warn plainly, in code, once each (never silently ignore them).
+  const newUnchecked = uncheckedAllergies(message).filter((a) => !conv.unchecked.includes(a));
+  if (newUnchecked.length) {
+    conv.unchecked.push(...newUnchecked);
+    emit({ type: 'text', delta: uncheckedAllergyWarning(newUnchecked) });
+  }
   const yes = isAffirmative(message);
   // Genie may fill the cart only when the user asked for that, not for "I need spicy food".
-  const cartAsked = yes || wantsCartChange(message);
+  let cartAsked = yes || wantsCartChange(message);
   conv.yesSinceLastPreview = yes && conv.lastPreview ? conv.yesSinceLastPreview + 1 : 0;
 
   const server = createTwiggyMcpServer(user);
@@ -215,6 +339,9 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       return c?.items?.length ? `${c.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')} from ${c.restaurant?.name ?? 'one restaurant'}, total ₹${c.total}` : 'empty';
     };
     const cartText = await currentCartText();
+    const usual = await usualOrder(user);
+    // Weather is a nice-to-have: never hold the reply for it (cached after the first lookup).
+    const weather = await Promise.race([cityWeather(user.city), new Promise<null>((r) => setTimeout(() => r(null), 300))]);
     const llmTools: LlmTool[] = tools.map((t) => {
       const { $schema: _ignored, ...parameters } = t.inputSchema as Record<string, unknown>;
       return { name: t.name, description: t.description ?? t.name, parameters };
@@ -233,9 +360,12 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
         const result = await callTool('place_order', {});
         toolCalls++;
         const order = result as { order_id?: string; restaurant?: { name: string }; total?: number; eta_minutes?: number; error?: { message?: string } };
+        const hi = isHinglish(message);
         reply = order.order_id
-          ? `Done! Your order from ${order.restaurant?.name} is placed: ₹${order.total}, arriving in about ${order.eta_minutes} minutes. Tap Track live to follow it.`
-          : `I couldn't place it: ${order.error?.message ?? 'please try again.'}`;
+          ? hi
+            ? `Ho gaya! ${order.restaurant?.name} se aapka order place ho gaya hai: ₹${order.total}, lagbhag ${order.eta_minutes} minute mein pahunchega. Track live dabakar dekhiye.`
+            : `Done! Your order from ${order.restaurant?.name} is placed: ₹${order.total}, arriving in about ${order.eta_minutes} minutes. Tap Track live to follow it.`
+          : `${hi ? 'Order place nahi ho paya' : "I couldn't place it"}: ${order.error?.message ?? 'please try again.'}`;
         conv.contents.push(
           { role: 'model', parts: [{ functionCall: { id: 'fast', name: 'place_order', args: {} }, thoughtSignature: 'skip_thought_signature_validator' }], producedBy: 'genie' },
           { role: 'user', parts: [{ functionResponse: { id: 'fast', name: 'place_order', response: result } }] },
@@ -249,6 +379,55 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       return;
     }
 
+    // Instant replies, no model: greetings and thanks, and picking a dish card that is on screen.
+    const talk = newUnchecked.length ? null : smallTalk(message);
+    if (talk) {
+      const reply = smallTalkReply(talk, user, usual, isHinglish(message) || /namaste|namaskar/i.test(message));
+      conv.contents.push({ role: 'user', parts: [{ text: message }] }, { role: 'model', parts: [{ text: reply }], producedBy: 'genie' });
+      emit({ type: 'text', delta: reply });
+      conv.updatedAt = Date.now();
+      emit({ type: 'done', usage, tool_calls: 0, ms: Date.now() - started, llm_ms: [], model: 'none (instant reply)' });
+      return;
+    }
+    const pick = conv.lastCards?.length ? pickFromShown(message, conv.lastCards.length) : null;
+    if (pick) {
+      const card = conv.lastCards![pick.index]!;
+      cartAsked = true; // the user picked this card themselves
+      // "the first one" after asking for 10 means 10 of it (the substitute keeps the quantity asked for).
+      const quantity = pick.explicit ? pick.quantity : conv.wantedQuantity?.quantity ?? pick.quantity;
+      const addArgs = { dish_id: card.id, quantity };
+      const added = await callTool('add_to_cart', addArgs);
+      toolCalls++;
+      // Anything unusual (another restaurant in the cart, over a limit) goes to the model to explain.
+      if (!added.error) {
+        const preview = await callTool('preview_order', {});
+        toolCalls++;
+        const p = preview as { total?: number; eta_minutes?: number; requires_second_confirmation?: boolean; error?: unknown };
+        const hi = isHinglish(message);
+        conv.wantedQuantity = undefined;
+        const what = `${quantity} × **${card.name}**`;
+        const reply = p.error
+          ? hi ? `${what} cart mein daal diya.` : `Added ${what} from ${card.restaurant_name}.`
+          : hi
+            ? `${what} (${card.restaurant_name}) cart mein daal diya. Total ₹${p.total}, lagbhag ${p.eta_minutes} min.${p.requires_second_confirmation ? ' Yeh ₹2,000 se zyada hai, isliye do baar confirm karna hoga.' : ''} Order place kar doon?`
+            : `Added ${what} from ${card.restaurant_name}. Total ₹${p.total}, about ${p.eta_minutes} min.${p.requires_second_confirmation ? " It's above ₹2,000, so I'll ask you to confirm twice." : ''} Shall I place it?`;
+        const sig = 'skip_thought_signature_validator';
+        conv.contents.push(
+          { role: 'user', parts: [{ text: message }] },
+          { role: 'model', parts: [{ functionCall: { id: 'pick', name: 'add_to_cart', args: addArgs }, thoughtSignature: sig }], producedBy: 'genie' },
+          { role: 'user', parts: [{ functionResponse: { id: 'pick', name: 'add_to_cart', response: added } }] },
+          { role: 'model', parts: [{ functionCall: { id: 'pick2', name: 'preview_order', args: {} }, thoughtSignature: sig }], producedBy: 'genie' },
+          { role: 'user', parts: [{ functionResponse: { id: 'pick2', name: 'preview_order', response: preview } }] },
+          { role: 'model', parts: [{ text: reply }], producedBy: 'genie' },
+        );
+        emit({ type: 'text', delta: reply });
+        conv.lastCart = await currentCartText();
+        conv.updatedAt = Date.now();
+        emit({ type: 'done', usage, tool_calls: toolCalls, ms: Date.now() - started, llm_ms: [], model: 'none (picked in code)' });
+        return;
+      }
+    }
+
     // If the user changed the cart themselves since Genie last saw it, say so next to their message.
     const cartChangedByUser = conv.lastCart !== undefined && conv.lastCart !== cartText;
     conv.contents.push({
@@ -259,21 +438,23 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     });
 
     let step = 0;
+    let groundingRetried = false;
+    let forceNext = false;
     for (; step < MAX_STEPS; step++) {
       let parts: LlmPart[] = [];
       const callStarted = Date.now();
-      const system = systemPrompt({ name: user.name, city: user.city, address: user.address, diet: user.diet as Diet, allergens: user.allergens, budget: user.budget, cart: cartText }, conv.limits);
+      const system = systemPrompt({ name: user.name, city: user.city, address: user.address, diet: user.diet as Diet, allergens: user.allergens, budget: user.budget, cart: cartText, usual, unchecked: conv.unchecked, weather: weather ? `${weather.description}, ${weather.temp_c}°C` : undefined }, conv.limits);
       // A model can fail halfway through a reply (overloaded). If nothing reached the user yet,
       // run the step again: the adapter has benched that model, so another one answers.
       for (let attempt = 0; ; attempt++) {
         parts = [];
         let shown = false;
         try {
-          for await (const chunk of llm.stream({ system, contents: conv.contents, tools: llmTools, signal })) {
-            for (const p of chunk.parts) {
-              parts.push(p);
-              if (p.text && !p.thought) { shown = true; emit({ type: 'text', delta: p.text }); replyText += p.text; }
-            }
+          // First step of a reply: Genie must look (search, menu, cart) before it answers, so it
+          // can't suggest dishes from general knowledge. Found by the evals ("Chicken Curry").
+          // The text is held until the step ends, so it can be checked before anyone sees it.
+          for await (const chunk of llm.stream({ system, contents: conv.contents, tools: llmTools, signal, forceTool: step === 0 || forceNext })) {
+            for (const p of chunk.parts) parts.push(p);
             if (chunk.usage) { usage.input += chunk.usage.input; usage.output += chunk.usage.output; usage.thoughts += chunk.usage.thoughts; }
           }
           break;
@@ -282,9 +463,32 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
         }
       }
       llmMs.push(Date.now() - callStarted);
-      conv.contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }], producedBy: llm.model });
-
+      forceNext = false;
       const calls = parts.filter((p) => p.functionCall?.name);
+      const stepText = parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('');
+
+      // Grounding, in code: a final reply may only name dishes and restaurants that Twiggy's tools
+      // returned in this conversation. Otherwise it is not shown; Genie must search and answer again.
+      let finalText = stepText;
+      if (calls.length === 0 && groundingRetried && unknownNames(stepText, conv.known, message).length) {
+        // Still naming things Twiggy doesn't have after a retry: code writes the reply from real results.
+        finalText = groundedFallback(seenDishes, isHinglish(message));
+        parts = [{ text: finalText }];
+      }
+      if (calls.length === 0 && !groundingRetried) {
+        const unknown = unknownNames(stepText, conv.known, message);
+        if (unknown.length) {
+          groundingRetried = true;
+          forceNext = true;
+          const last = conv.contents.at(-1)!;
+          const note = { text: `[Note from the app, not the user: ${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in Twiggy's results. Search with search_restaurants or get_menu first, and name only dishes and restaurants that the results contain.]` };
+          if (last.role === 'user') conv.contents[conv.contents.length - 1] = { ...last, parts: [...last.parts, note] };
+          else conv.contents.push({ role: 'user', parts: [note] });
+          continue;
+        }
+      }
+      if (finalText) { emit({ type: 'text', delta: finalText }); replyText += finalText; }
+      conv.contents.push({ role: 'model', parts: parts.length ? parts : [{ text: '' }], producedBy: llm.model });
       if (calls.length === 0) break;
 
       const responses: LlmPart[] = [];
@@ -298,6 +502,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     }
     const cards = cardsForReply(replyText, seenDishes);
     if (cards.length) emit({ type: 'dishes', dishes: cards });
+    conv.lastCards = cards.length ? cards : undefined; // "the first one" means the latest suggestions
     if (step === MAX_STEPS) emit({ type: 'error', message: 'That took too many steps. Could you say it a little differently?' });
     conv.lastCart = await currentCartText();
     trimHistory(conv.contents);
@@ -353,6 +558,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
     const data = (result.structuredContent ?? {}) as Record<string, unknown>;
     emit({ type: 'tool_end', id, ok: true, summary: textOf(result).split('\n\n')[0]!.slice(0, 140), ms });
     rememberDishes(name, data);
+    collectNames(data, conv.known);
     if (name === 'preview_order') {
       conv.lastPreview = { id: String(data.confirmation_id), total: Number(data.total), requiresSecond: Boolean(data.requires_second_confirmation) };
       conv.yesSinceLastPreview = 0;
@@ -364,6 +570,7 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
       emit({ type: 'order', order: data });
     }
     if (CART_CHANGING.has(name)) emit({ type: 'cart' });
+    if (name === 'add_to_cart') conv.wantedQuantity = undefined;
     return withoutImages(data) as Record<string, unknown>;
   }
 
@@ -382,7 +589,10 @@ export async function runTurn({ user, conversation: conv, message, llm, emit, si
         }
       }
     };
-    if (tool === 'search_restaurants') for (const r of (data.results as Array<R & { top_dishes: D[] }>) ?? []) add(r, r.top_dishes);
+    if (tool === 'search_restaurants') {
+      for (const r of (data.results as Array<R & { top_dishes: D[] }>) ?? []) add(r, r.top_dishes);
+      for (const r of ((data.closest as { results?: Array<R & { top_dishes: D[] }> } | undefined)?.results ?? [])) add(r, r.top_dishes);
+    }
     if (tool === 'get_menu' && data.restaurant) add(data.restaurant as R, data.dishes as D[]);
   }
 

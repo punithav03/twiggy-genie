@@ -4,6 +4,7 @@ import { TopBar } from './components/TopBar';
 import { useAuth } from './lib/auth';
 import { CartProvider, useCart } from './lib/cart';
 import { TrackerProvider } from './lib/tracker';
+import { GroupJoin } from './pages/GroupJoin';
 import { Menu } from './pages/Menu';
 import { Restaurants } from './pages/Restaurants';
 import { Connect } from './pages/Connect';
@@ -37,6 +38,8 @@ export function App() {
     <Routes>
       <Route path="/signin" element={<PublicOnly><SignIn /></PublicOnly>} />
       <Route path="/signup" element={<PublicOnly><SignUp /></PublicOnly>} />
+      {/* Group order links work for anyone, signed in or not. */}
+      <Route path="/g/:code" element={<GroupJoin />} />
       <Route element={<Protected />}>
         <Route index element={<Genie />} />
         <Route element={<WithBar />}>

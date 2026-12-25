@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel, type Content, type GenerateContentResponse } from '@google/genai';
+import { FunctionCallingConfigMode, GoogleGenAI, ThinkingLevel, type Content, type GenerateContentResponse } from '@google/genai';
 import type { Llm, LlmContent, LlmPart } from './genie';
 
 /**
@@ -12,8 +12,14 @@ import type { Llm, LlmContent, LlmPart } from './genie';
 
 const SKIP_SIGNATURE = 'skip_thought_signature_validator'; // documented value for function calls made by another model
 const MAX_WAIT_MS = 30_000;
-/** A call that sends nothing for this long is abandoned and another route tried. */
-const FIRST_CHUNK_MS = 25_000;
+/** A call that sends nothing for this long is abandoned. */
+const FIRST_CHUNK_MS = 15_000;
+/**
+ * Hedging: if the chosen model has sent nothing after this long (overloaded, queueing), the same
+ * request also starts on another model and whichever answers first is used; the other is
+ * cancelled. Users never sit behind one stuck model, and the extra call happens only when slow.
+ */
+const HEDGE_MS = 2_500; // a normal call answers in ~1.5 s
 /** Hard cap for one streamed call. */
 const CALL_MS = 60_000;
 
@@ -37,72 +43,118 @@ function forModel(contents: TaggedContent[], model: string): Content[] {
 }
 
 interface Route { key: string; ai: GoogleGenAI; model: string }
+type Opened =
+  | { ok: true; route: Route; stream: AsyncGenerator<GenerateContentResponse>; first: IteratorResult<GenerateContentResponse>; ctl: AbortController }
+  | { ok: false; route: Route; err: unknown };
 
-export function createGemini(apiKeys: string[], models: string[]): Llm {
+const THINKING: Record<string, ThinkingLevel> = { minimal: ThinkingLevel.MINIMAL, low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH };
+
+/** thinking: how long Gemini 3 models think before answering. "minimal" is about 4x faster than "low" (measured: 0.7 s vs 2.7 s to a tool call). */
+export function createGemini(apiKeys: string[], models: string[], thinking = 'minimal'): Llm {
+  const thinkingLevel = THINKING[thinking] ?? ThinkingLevel.MINIMAL;
   const clients = apiKeys.map((k) => new GoogleGenAI({ apiKey: k }));
   const routes: Route[] = models.flatMap((model) => clients.map((ai, i) => ({ key: `${i}:${model}`, ai, model })));
   const benchedUntil = new Map<string, number>();
   let current = models[0]!;
 
-  const pickRoute = () => {
+  // Open the connection to Gemini now (a free token count), so the first user doesn't wait for it.
+  if (process.env.NODE_ENV !== 'test') {
+    for (const ai of clients) void ai.models.countTokens({ model: models[0]!, contents: 'hi' }).catch(() => undefined);
+  }
+
+  /** Best free route, skipping those in use; for a hedge, prefer a different model (overload is per model). */
+  const pickRoute = (busy: Set<string> = new Set(), avoidModels: Set<string> = new Set()) => {
     const now = Date.now();
-    return routes.find((r) => (benchedUntil.get(r.key) ?? 0) <= now);
+    const free = routes.filter((r) => (benchedUntil.get(r.key) ?? 0) <= now && !busy.has(r.key));
+    return free.find((r) => !avoidModels.has(r.model)) ?? free[0];
+  };
+  const bench = (route: Route, err: unknown) => {
+    if (isRateLimit(err)) benchedUntil.set(route.key, Date.now() + retryDelayMs(err));
+    else if (isGone(err)) benchedUntil.set(route.key, Date.now() + 24 * 60 * 60 * 1000);
+    else benchedUntil.set(route.key, Date.now() + (isRetryable(err) ? 5_000 : 30_000));
+    console.warn(`Gemini route ${route.key} unavailable (${isRateLimit(err) ? 'rate limited' : String(err).replace(/AQ\.[\w-]+|AIza[\w-]+/g, '[key]').slice(0, 140)}); trying the next one.`);
   };
 
   return {
     get model() { return current; },
-    async *stream({ system, contents, tools, signal }) {
+    async *stream({ system, contents, tools, signal, forceTool }) {
       const config = {
         systemInstruction: system,
         tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parameters })) }],
+        ...(forceTool ? { toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.ANY } } } : {}),
       };
-      let stream: AsyncGenerator<GenerateContentResponse> | undefined;
-      let first: IteratorResult<GenerateContentResponse> | undefined;
-      let callAbort: AbortController | undefined;
+      const open = (route: Route): { ctl: AbortController; result: Promise<Opened> } => {
+        const ctl = new AbortController();
+        const onOuterAbort = () => ctl.abort();
+        signal?.addEventListener('abort', onOuterAbort, { once: true });
+        const timer = setTimeout(() => ctl.abort(new Error('timed out waiting for the model')), FIRST_CHUNK_MS);
+        const result = (async (): Promise<Opened> => {
+          try {
+            const s = await route.ai.models.generateContentStream({
+              model: route.model,
+              contents: forModel(contents as TaggedContent[], route.model),
+              config: { ...config, abortSignal: ctl.signal, ...(/^gemini-3/.test(route.model) ? { thinkingConfig: { thinkingLevel } } : {}) },
+            });
+            const first = await s.next(); // a stall before the first chunk counts as a failure
+            return { ok: true, route, stream: s, first, ctl };
+          } catch (err) {
+            signal?.removeEventListener('abort', onOuterAbort);
+            return { ok: false, route, err };
+          } finally {
+            clearTimeout(timer);
+          }
+        })();
+        return { ctl, result };
+      };
+
+      const live = new Map<string, { ctl: AbortController; result: Promise<Opened> }>();
+      let winner: Extract<Opened, { ok: true }> | undefined;
       let lastError: unknown;
-      let usedRoute = '';
       let waited = 0;
-      for (let attempt = 0; attempt < routes.length + 3 && !stream; attempt++) {
-        const route = pickRoute();
-        if (!route) {
-          // Every model is benched: wait for the soonest, once, within a bound.
+      let launches = 0;
+      const MAX_LAUNCHES = routes.length + 3;
+      const launch = (route: Route | undefined) => {
+        if (!route || launches >= MAX_LAUNCHES) return false;
+        launches++;
+        live.set(route.key, open(route));
+        return true;
+      };
+
+      launch(pickRoute());
+      while (!winner) {
+        if (live.size === 0) {
+          if (launches >= MAX_LAUNCHES) break;
+          if (launch(pickRoute())) continue;
+          // Every model is benched: wait for the soonest, within a bound.
           const soonest = Math.min(...routes.map((r) => benchedUntil.get(r.key) ?? 0)) - Date.now();
           if (waited + soonest > MAX_WAIT_MS) throw new Error('429 RESOURCE_EXHAUSTED: all Gemini models are rate limited');
           await new Promise((r) => setTimeout(r, Math.max(250, soonest)));
-          waited += soonest;
+          waited += Math.max(250, soonest);
           continue;
         }
-        const { ai, model } = route;
-        callAbort = new AbortController();
-        const ctl = callAbort;
-        const onOuterAbort = () => ctl.abort();
-        signal?.addEventListener('abort', onOuterAbort, { once: true });
-        const firstTimer = setTimeout(() => ctl.abort(new Error('timed out waiting for the model')), FIRST_CHUNK_MS);
-        try {
-          const s = await ai.models.generateContentStream({
-            model,
-            contents: forModel(contents as TaggedContent[], model),
-            config: { ...config, abortSignal: ctl.signal, ...(/^gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}) },
-          });
-          first = await s.next(); // a stall before the first chunk is retried on another route
-          stream = s;
-          current = model;
-          usedRoute = route.key;
-          clearTimeout(firstTimer);
-          setTimeout(() => ctl.abort(new Error('model call took too long')), CALL_MS).unref?.();
-        } catch (err) {
-          clearTimeout(firstTimer);
-          signal?.removeEventListener('abort', onOuterAbort);
-          if (signal?.aborted) throw err;
-          lastError = err;
-          // Never give up on one model: bench it and try the next (retired models for a day).
-          if (isRateLimit(err)) benchedUntil.set(route.key, Date.now() + retryDelayMs(err));
-          else if (isGone(err)) benchedUntil.set(route.key, Date.now() + 24 * 60 * 60 * 1000);
-          else benchedUntil.set(route.key, Date.now() + (isRetryable(err) ? 5_000 : 30_000));
-          console.warn(`Gemini route ${route.key} unavailable (${isRateLimit(err) ? 'rate limited' : String(err).replace(/AQ\.[\w-]+|AIza[\w-]+/g, '[key]').slice(0, 140)}); trying the next one.`);
+        let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
+        const hedge = live.size < 2 ? new Promise<'hedge'>((r) => { hedgeTimer = setTimeout(() => r('hedge'), HEDGE_MS); }) : new Promise<never>(() => undefined);
+        const r = await Promise.race([...[...live.values()].map((l) => l.result), hedge]);
+        clearTimeout(hedgeTimer);
+        if (r === 'hedge') {
+          const busy = new Set(live.keys());
+          const busyModels = new Set([...live.keys()].map((k) => routes.find((x) => x.key === k)!.model));
+          if (launch(pickRoute(busy, busyModels))) console.warn(`Gemini slow to answer; also asking ${[...live.keys()].pop()}.`);
+          continue;
         }
+        live.delete(r.route.key);
+        if (r.ok) { winner = r; break; }
+        if (signal?.aborted) throw r.err;
+        lastError = r.err;
+        bench(r.route, r.err);
       }
-      if (!stream) throw lastError ?? new Error('429 RESOURCE_EXHAUSTED: no Gemini model available');
+      for (const l of live.values()) l.ctl.abort(); // cancel the slower hedge
+      if (!winner) throw lastError ?? new Error('429 RESOURCE_EXHAUSTED: no Gemini model available');
+      const { stream, first, route: used } = winner;
+      const callAbort = winner.ctl;
+      const usedRoute = used.key;
+      current = used.model;
+      setTimeout(() => callAbort.abort(new Error('model call took too long')), CALL_MS).unref?.();
 
       let usage: GenerateContentResponse['usageMetadata'];
       const handle = (chunk: GenerateContentResponse) => {
@@ -118,7 +170,7 @@ export function createGemini(apiKeys: string[], models: string[]): Llm {
         console.warn(`Gemini route ${usedRoute} failed mid-reply; benched.`);
         throw err;
       }
-      callAbort?.abort(); // stop the cap timer's target; the stream is finished
+      callAbort.abort(); // the stream is finished; release the cap timer's target
       if (usage) yield { parts: [], usage: { input: usage.promptTokenCount ?? 0, output: usage.candidatesTokenCount ?? 0, thoughts: usage.thoughtsTokenCount ?? 0 } };
     },
   };
