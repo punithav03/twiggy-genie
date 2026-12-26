@@ -201,7 +201,7 @@ Typical turns now: instant paths ~0.1 s; a search and answer ~2–3 s end to end
 
 ## Testing
 
-- **209 automated tests** (vitest, against a separate `twiggy_test` database): guardrails, auth and tokens, catalog, cart, orders and confirmation ids, the MCP server over real HTTP (exact tool names, portable schemas, tolerant ids), search, demo accounts, dish photos, live order streams (SSE), group orders, weather (with a fake fetch), Hinglish yes detection, instant replies and card picks (no model call), and Genie's code gates with a scripted model (no network).
+- **210 automated tests** (vitest, against a separate `twiggy_test` database): guardrails, auth and tokens, catalog, cart, orders and confirmation ids, the MCP server over real HTTP (exact tool names, portable schemas, tolerant ids), search, demo accounts, dish photos, live order streams (SSE), group orders, weather (with a fake fetch), Hinglish yes detection, instant replies and card picks (no model call), and Genie's code gates with a scripted model (no network).
 - **Evals (M6)**: `npm run evals` runs the 40 sample intents end to end through Genie and scores each one against the dataset. See `evals/results/latest.md`.
 - **UI**: Playwright journeys on desktop (1440×900, 1366×768, 1280×720), tablet and phone (390×844, 360×740), with screenshots reviewed by hand.
 

@@ -288,7 +288,7 @@ Full report: [`evals/results/latest.md`](evals/results/latest.md). Every earlier
 
 | Where AI was used | How | What I checked |
 |---|---|---|
-| Building the code | Claude Code (Anthropic) as a pair programmer for the server, MCP tools, Genie agent, web app, tests and docs, working from my PRD and decisions | I reviewed the diffs, ran the 209 tests, ran Playwright journeys on desktop and phone and looked at every screenshot, and tested the MCP server in MCP Inspector |
+| Building the code | Claude Code (Anthropic) as a pair programmer for the server, MCP tools, Genie agent, web app, tests and docs, working from my PRD and decisions | I reviewed the diffs, ran the 210 tests, ran Playwright journeys on desktop and phone and looked at every screenshot, and tested the MCP server in MCP Inspector |
 | Product decisions | Mine: stack (one service, Render + Neon), Gemini, chat-first home, the user choosing what goes in the cart, photos over video, removing animations I didn't like | Each change was tried in the browser before it was kept |
 | Genie at runtime | Google Gemini (free tier, several keys, fallback models) plans the conversation and calls the MCP tools | The safety rules don't depend on the model: confirmation id, the "yes" gate, allergens, diet, ₹2,000 and limits are all enforced in code and covered by tests |
 | Evals | The runner is plain code; Gemini is only the system under test | Scores use the dataset, not the model's own words |

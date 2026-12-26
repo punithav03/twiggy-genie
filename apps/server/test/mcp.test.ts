@@ -195,6 +195,29 @@ describe('guardrails hold through MCP (M5)', () => {
     expect(order.status).toBe('PLACED');
   });
 
+  it('the preview text agrees with its data: "confirm again" only when a second confirmation is required', async () => {
+    const textOf = (r: CallToolResult) => (r.content[0]?.type === 'text' ? r.content[0].text : '');
+    // over the usual budget, under ₹2,000: a warning to pass on, one confirmation
+    const small = await connect(await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 300 }));
+    await small.call('add_to_cart', { dish_id: 'D0001' });
+    const overBudget = await small.call('preview_order');
+    expect(data(overBudget).requires_second_confirmation).toBe(false);
+    expect(data(overBudget).warnings.length).toBeGreaterThan(0);
+    expect(textOf(overBudget)).toContain('WARNING');
+    expect(textOf(overBudget)).toContain('Mention this to the user');
+    expect(textOf(overBudget)).not.toMatch(/confirm again/i);
+    // above ₹2,000: the user really is asked again
+    const big = await connect(await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru' }));
+    await big.call('add_to_cart', { dish_id: 'D0001', quantity: 6 });
+    const above = await big.call('preview_order');
+    expect(data(above).requires_second_confirmation).toBe(true);
+    expect(textOf(above)).toMatch(/confirm again/i);
+    // nothing to warn about: no warning text at all
+    const plain = await connect(await evalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 }));
+    await plain.call('add_to_cart', { dish_id: 'D0001' });
+    expect(textOf(await plain.call('preview_order'))).not.toContain('WARNING');
+  });
+
   it('refuses closed restaurants', async () => {
     const { call } = await connect(await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' }));
     const dish = findDish(() => true, { open: false });

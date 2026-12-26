@@ -181,7 +181,9 @@ export function createTwiggyMcpServer(user: User): McpServer {
       run(async () => {
         const p = await previewOrder(shopper, limitsFrom(args));
         const lines = p.items.map((i) => `${i.quantity}× ${i.name} ${rupees(i.line_total)}`).join(', ');
-        const warn = p.warnings.length ? ` WARNING: ${p.warnings.join(' ')} Ask the user to confirm again.` : '';
+        // The text must agree with the data: "confirm again" only when a second confirmation is really required.
+        const advice = p.requires_second_confirmation ? 'Ask the user to confirm again.' : 'Mention this to the user when you show the preview.';
+        const warn = p.warnings.length ? ` WARNING: ${p.warnings.join(' ')} ${advice}` : '';
         return ok(
           `Preview from ${p.restaurant.name}: ${lines}. Total ${rupees(p.total)}, about ${p.eta_minutes} min, to ${p.delivery_address}.${warn} ${p.next_step}`,
           p,
